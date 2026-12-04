@@ -19,7 +19,7 @@ begin
     and deleted = false;
 
     if not found then
-        raise exception 'group not found or inactive';
+        raise exception 'group not found or inactive' using errcode = 'OCG01';
     end if;
 
     if exists (
@@ -28,7 +28,7 @@ begin
         where group_id = p_group_id
         and user_id = p_user_id
     ) then
-        raise exception 'user is already a member of this group';
+        raise exception 'user is already a member of this group' using errcode = 'OCG01';
     end if;
 
     if v_membership_approval_required then
@@ -60,7 +60,7 @@ begin
         values (p_group_id, p_user_id);
     exception
         when unique_violation then
-            raise exception 'user is already a member of this group';
+            raise exception 'user is already a member of this group' using errcode = 'OCG01';
     end;
 
     return 'joined';

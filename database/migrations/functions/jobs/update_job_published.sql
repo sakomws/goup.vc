@@ -13,7 +13,7 @@ begin
     and posted_by_user_id = p_user_id;
 
     if not found then
-        raise exception 'job not found';
+        raise exception 'job not found' using errcode = 'OCG01';
     end if;
 end;
 $$;

@@ -6,7 +6,7 @@ create or replace function request_group_member_phone(
 ) returns void language plpgsql as $$
 begin
     if p_actor_user_id = p_recipient_user_id then
-        raise exception 'you cannot request your own phone number';
+        raise exception 'you cannot request your own phone number' using errcode = 'OCG01';
     end if;
 
     if not exists (
@@ -15,7 +15,7 @@ begin
         where group_id = p_group_id
           and user_id = p_actor_user_id
     ) then
-        raise exception 'requester is not a group member';
+        raise exception 'requester is not a group member' using errcode = 'OCG01';
     end if;
 
     if not exists (
@@ -27,7 +27,7 @@ begin
           and nullif(trim(u.phone_number), '') is not null
           and nullif(trim(u.phone_country_code), '') is not null
     ) then
-        raise exception 'recipient phone number is unavailable';
+        raise exception 'recipient phone number is unavailable' using errcode = 'OCG01';
     end if;
 
     insert into group_member_phone_request (

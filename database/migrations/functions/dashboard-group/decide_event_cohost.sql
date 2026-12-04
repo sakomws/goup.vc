@@ -20,7 +20,7 @@ begin
     for update of ec;
 
     if v_cohost_group_id is null then
-        raise exception 'co-host invitation not found';
+        raise exception 'co-host invitation not found' using errcode = 'OCG01';
     end if;
     if not user_has_group_permission(
         v_alliance_id,
@@ -28,14 +28,14 @@ begin
         p_actor_user_id,
         'group.events.write'
     ) then
-        raise exception 'not allowed to decide this co-host invitation';
+        raise exception 'not allowed to decide this co-host invitation' using errcode = 'OCG01';
     end if;
 
     if v_status = v_requested_status then
         return;
     end if;
     if v_status <> 'pending' then
-        raise exception 'co-host invitation already decided';
+        raise exception 'co-host invitation already decided' using errcode = 'OCG01';
     end if;
 
     update event_cohost

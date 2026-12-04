@@ -13,7 +13,7 @@ declare
 begin
     select * into v_lead from gtm_lead where gtm_lead_id = p_gtm_lead_id;
     if not found then
-        raise exception 'gtm lead not found';
+        raise exception 'gtm lead not found' using errcode = 'OCG01';
     end if;
 
     if coalesce((p_effects->>'create_sponsor')::boolean, false)

@@ -24,7 +24,7 @@ begin
         where gs.group_id <> v_event_group_id
            or (gs.event_id is not null and gs.event_id <> p_event_id)
     ) then
-        raise exception 'sponsor is not available for this event';
+        raise exception 'sponsor is not available for this event' using errcode = 'OCG01';
     end if;
 
     -- Replace associations from the payload
@@ -64,7 +64,7 @@ begin
             if v_group_sponsor_id is null then
                 if nullif(btrim(v_sponsor->>'name'), '') is null
                    or nullif(btrim(v_sponsor->>'logo_url'), '') is null then
-                    raise exception 'event-only sponsor requires name and logo URL';
+                    raise exception 'event-only sponsor requires name and logo URL' using errcode = 'OCG01';
                 end if;
 
                 insert into group_sponsor (
@@ -97,7 +97,7 @@ begin
                   and (event_id is null or event_id = p_event_id);
 
                 if not found then
-                    raise exception 'sponsor is not available for this event';
+                    raise exception 'sponsor is not available for this event' using errcode = 'OCG01';
                 end if;
             end if;
 

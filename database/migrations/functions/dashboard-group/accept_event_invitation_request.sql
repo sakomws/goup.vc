@@ -45,7 +45,7 @@ begin
     for update of e;
 
     if not found then
-        raise exception 'event not found or inactive';
+        raise exception 'event not found or inactive' using errcode = 'OCG01';
     end if;
 
     -- Attendee-requested invitations stay bound by the registration window
@@ -54,7 +54,7 @@ begin
         v_registration_ends_at,
         v_starts_at
     ) then
-        raise exception 'event registration is not open';
+        raise exception 'event registration is not open' using errcode = 'OCG01';
     end if;
 
     -- Ensure the request is still pending and load any submitted registration answers
@@ -66,7 +66,7 @@ begin
     and eir.status = 'pending';
 
     if not found then
-        raise exception 'pending invitation request not found';
+        raise exception 'pending invitation request not found' using errcode = 'OCG01';
     end if;
 
     -- Lock any existing attendee row and reject states the upsert below
@@ -79,11 +79,11 @@ begin
     for update of ea;
 
     if v_attendee_status = 'confirmed' then
-        raise exception 'user is already attending this event';
+        raise exception 'user is already attending this event' using errcode = 'OCG01';
     end if;
 
     if v_attendee_status = 'invitation-rejected' then
-        raise exception 'user rejected an invitation for this event';
+        raise exception 'user rejected an invitation for this event' using errcode = 'OCG01';
     end if;
 
     -- Enforce event capacity against already accepted attendees
@@ -91,7 +91,7 @@ begin
         select get_event_occupied_seat_count(p_event_id) into v_attendee_count;
 
         if v_attendee_count >= v_capacity then
-            raise exception 'event has reached capacity';
+            raise exception 'event has reached capacity' using errcode = 'OCG01';
         end if;
     end if;
 
@@ -124,7 +124,7 @@ begin
     );
 
     if not found then
-        raise exception 'user is not eligible to attend this event';
+        raise exception 'user is not eligible to attend this event' using errcode = 'OCG01';
     end if;
 
     -- Track the organizer decision

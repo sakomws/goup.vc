@@ -12,7 +12,7 @@ begin
         created_at = current_timestamp;
 
     if not found then
-        raise exception 'job not found';
+        raise exception 'job not found' using errcode = 'OCG01';
     end if;
 end;
 $$;

@@ -13,7 +13,7 @@ begin
     and deleted = false;
 
     if not found then
-        raise exception 'group not found';
+        raise exception 'group not found' using errcode = 'OCG01';
     end if;
 
     perform insert_audit_log(

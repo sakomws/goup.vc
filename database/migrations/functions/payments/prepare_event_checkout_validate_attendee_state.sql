@@ -16,11 +16,11 @@ begin
     and user_id = p_user_id;
 
     if v_attendee_status = 'confirmed' then
-        raise exception 'user is already attending this ticketed event';
+        raise exception 'user is already attending this ticketed event' using errcode = 'OCG01';
     end if;
 
     if v_attendee_status in ('invitation-pending', 'invitation-rejected') then
-        raise exception 'user has a pending or rejected invitation for this event';
+        raise exception 'user has a pending or rejected invitation for this event' using errcode = 'OCG01';
     end if;
 end;
 $$ language plpgsql;

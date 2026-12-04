@@ -15,7 +15,7 @@ begin
 
     -- Reject jobs whose purchase disappeared
     if not found then
-        raise exception 'event purchase not found';
+        raise exception 'event purchase not found' using errcode = 'OCG01';
     end if;
 
     -- Build the payload of the job kind
@@ -29,7 +29,7 @@ begin
 
             -- Reject jobs without their refund row
             if not found then
-                raise exception 'event purchase refund not found';
+                raise exception 'event purchase refund not found' using errcode = 'OCG01';
             end if;
 
             -- Resolve the alliance and event the notification is composed for

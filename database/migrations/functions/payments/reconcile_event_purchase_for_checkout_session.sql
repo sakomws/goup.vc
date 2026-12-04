@@ -144,7 +144,7 @@ begin
     -- Refund purchases that cannot be completed or are awaiting refund retry,
     -- requiring a provider payment reference before the refund handoff
     if v_provider_payment_reference is null then
-        raise exception 'provider payment reference is required for refund';
+        raise exception 'provider payment reference is required for refund' using errcode = 'OCG01';
     end if;
 
     -- Persist the refund-pending state before the provider refund step

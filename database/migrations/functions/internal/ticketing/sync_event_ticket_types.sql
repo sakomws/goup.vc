@@ -26,7 +26,7 @@ begin
         where ett.event_ticket_type_id = any(v_ticket_type_ids)
         and ett.event_id <> p_event_id
     ) then
-        raise exception 'ticket type does not belong to event';
+        raise exception 'ticket type does not belong to event' using errcode = 'OCG01';
     end if;
 
     -- Reject price window identifiers that belong to a different event
@@ -42,7 +42,7 @@ begin
         join event_ticket_type ett on ett.event_ticket_type_id = etpw.event_ticket_type_id
         where ett.event_id <> p_event_id
     ) then
-        raise exception 'ticket price window does not belong to event';
+        raise exception 'ticket price window does not belong to event' using errcode = 'OCG01';
     end if;
 
     -- Prevent removing ticket types that are already linked to purchases
@@ -53,7 +53,7 @@ begin
         where ett.event_id = p_event_id
         and not (ett.event_ticket_type_id = any(v_ticket_type_ids))
     ) then
-        raise exception 'ticket types with purchases cannot be removed; deactivate them instead';
+        raise exception 'ticket types with purchases cannot be removed; deactivate them instead' using errcode = 'OCG01';
     end if;
 
     -- Prune omitted ticket types after integrity checks
@@ -130,7 +130,7 @@ begin
             where etpw.event_ticket_price_window_id = any(v_price_window_ids)
             and etpw.event_ticket_type_id <> v_ticket_type_id
         ) then
-            raise exception 'ticket price window does not belong to ticket type';
+            raise exception 'ticket price window does not belong to ticket type' using errcode = 'OCG01';
         end if;
 
         -- Prune omitted price windows before upserting the payload

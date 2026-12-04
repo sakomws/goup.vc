@@ -76,7 +76,7 @@ select throws_ok(
         :'allianceID',
         :'allianceID'
     ),
-    'P0001',
+    'OCG01',
     'illegal gtm stage transition from lead_generation to won',
     'Agents cannot skip to won'
 );

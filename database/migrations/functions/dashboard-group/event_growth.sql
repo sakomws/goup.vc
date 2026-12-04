@@ -49,7 +49,7 @@ begin
         and group_id = p_group_id
         and deleted = false
     ) then
-        raise exception 'event not found';
+        raise exception 'event not found' using errcode = 'OCG01';
     end if;
 
     with target as (
@@ -267,7 +267,7 @@ begin
     returning event_finance_entry_id into v_entry_id;
 
     if v_entry_id is null then
-        raise exception 'event not found';
+        raise exception 'event not found' using errcode = 'OCG01';
     end if;
     return v_entry_id;
 end;

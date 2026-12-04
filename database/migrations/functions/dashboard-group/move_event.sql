@@ -23,7 +23,7 @@ begin
     for update of e;
 
     if not found then
-        raise exception 'event not found or inactive';
+        raise exception 'event not found or inactive' using errcode = 'OCG01';
     end if;
 
     -- Moving an event changes alliance-level group ownership. Group-local
@@ -33,7 +33,7 @@ begin
         p_actor_user_id,
         'alliance.groups.write'::text
     ) then
-        raise exception 'alliance group management permission required';
+        raise exception 'alliance group management permission required' using errcode = 'OCG01';
     end if;
 
     -- Nothing to do when the event already belongs to the target group
@@ -50,12 +50,12 @@ begin
       and g.active = true;
 
     if not found then
-        raise exception 'target group not found or inactive';
+        raise exception 'target group not found or inactive' using errcode = 'OCG01';
     end if;
 
     -- Events can only move within the same alliance so category and alliance data stay valid
     if v_target_alliance_id <> v_source_alliance_id then
-        raise exception 'events can only be moved between groups in the same alliance';
+        raise exception 'events can only be moved between groups in the same alliance' using errcode = 'OCG01';
     end if;
 
     -- Enforce the unique (slug, group_id) constraint before moving
@@ -66,7 +66,7 @@ begin
           and slug = v_slug
           and event_id <> p_event_id
     ) then
-        raise exception 'an event with the same slug already exists in the target group';
+        raise exception 'an event with the same slug already exists in the target group' using errcode = 'OCG01';
     end if;
 
     -- Move the event to the target group

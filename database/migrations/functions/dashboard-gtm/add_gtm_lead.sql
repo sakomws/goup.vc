@@ -11,7 +11,7 @@ declare
     v_website text := nullif(trim(p_input->>'website_url'), '');
 begin
     if v_name is null or v_name = '' then
-        raise exception 'gtm lead name is required';
+        raise exception 'gtm lead name is required' using errcode = 'OCG01';
     end if;
 
     v_group_id := nullif(p_input->>'group_id', '')::uuid;
@@ -22,7 +22,7 @@ begin
               and alliance_id = p_alliance_id
               and deleted = false
         ) then
-            raise exception 'group does not belong to alliance';
+            raise exception 'group does not belong to alliance' using errcode = 'OCG01';
         end if;
     end if;
 
@@ -99,6 +99,6 @@ begin
     return v_lead_id;
 exception
     when unique_violation then
-        raise exception 'gtm lead already exists for this email or website';
+        raise exception 'gtm lead already exists for this email or website' using errcode = 'OCG01';
 end;
 $$;

@@ -22,7 +22,7 @@ begin
     for update;
 
     if not found then
-        raise exception 'event not found or inactive';
+        raise exception 'event not found or inactive' using errcode = 'OCG01';
     end if;
 
     -- Lock refundable purchases after the event so attendee requests cannot race cancellation
@@ -46,7 +46,7 @@ begin
     );
 
     if found then
-        raise exception 'event has a paid purchase that is not ready for refund';
+        raise exception 'event has a paid purchase that is not ready for refund' using errcode = 'OCG01';
     end if;
 
     -- Preserve attendance history while removing active access and capacity

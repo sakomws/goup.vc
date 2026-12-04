@@ -20,7 +20,7 @@ begin
     -- Validate invitation target shape
     if (p_user_id is null and v_normalized_email is null)
         or (p_user_id is not null and v_normalized_email is not null) then
-        raise exception 'provide exactly one invite target';
+        raise exception 'provide exactly one invite target' using errcode = 'OCG01';
     end if;
 
     -- Lock and validate the event, capturing registration questions for the invitation
@@ -41,11 +41,11 @@ begin
     for update of e;
 
     if not found then
-        raise exception 'event not found or inactive';
+        raise exception 'event not found or inactive' using errcode = 'OCG01';
     end if;
 
     if v_registration_mode <> 'built_in' then
-        raise exception 'event does not use built-in registration';
+        raise exception 'event does not use built-in registration' using errcode = 'OCG01';
     end if;
 
     -- Route invitees through the questions flow when any registration questions exist
@@ -57,7 +57,7 @@ begin
         from event_ticket_type ett
         where ett.event_id = p_event_id
     ) then
-        raise exception 'manual invitations are not available for ticketed events';
+        raise exception 'manual invitations are not available for ticketed events' using errcode = 'OCG01';
     end if;
 
     -- Resolve registered or pre-register email invitee
@@ -70,7 +70,7 @@ begin
         and u.email_verified = true;
 
         if not found then
-            raise exception 'registered user not found';
+            raise exception 'registered user not found' using errcode = 'OCG01';
         end if;
     else
         select
@@ -101,7 +101,7 @@ begin
             returning user_id into v_target_user_id;
         elsif v_existing_user_registration_status = 'registered'
             and v_existing_user_email_verified = false then
-            raise exception 'registered user email is not verified';
+            raise exception 'registered user email is not verified' using errcode = 'OCG01';
         end if;
     end if;
 
@@ -116,19 +116,19 @@ begin
     and ea.user_id = v_target_user_id;
 
     if v_existing_status = 'confirmed' then
-        raise exception 'user is already attending this event';
+        raise exception 'user is already attending this event' using errcode = 'OCG01';
     end if;
 
     if v_existing_status = 'invitation-pending' then
-        raise exception 'user already has a pending event invitation';
+        raise exception 'user already has a pending event invitation' using errcode = 'OCG01';
     end if;
 
     if v_existing_status = 'registration-questions-pending' then
-        raise exception 'user already has a pending event registration';
+        raise exception 'user already has a pending event registration' using errcode = 'OCG01';
     end if;
 
     if v_existing_status = 'invitation-rejected' then
-        raise exception 'user rejected an invitation for this event';
+        raise exception 'user rejected an invitation for this event' using errcode = 'OCG01';
     end if;
 
     -- Remove waitlist membership before creating the invitation row

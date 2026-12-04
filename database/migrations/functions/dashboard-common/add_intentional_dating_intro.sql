@@ -12,7 +12,7 @@ declare
     v_intro_id uuid;
 begin
     if p_first_user_id = p_second_user_id then
-        raise exception 'introduction requires two different users';
+        raise exception 'introduction requires two different users' using errcode = 'OCG01';
     end if;
 
     if not exists (
@@ -27,7 +27,7 @@ begin
           and g.deleted = false
           and g.intentional_dating_enabled = true
     ) then
-        raise exception 'intentional dating is not enabled for this group';
+        raise exception 'intentional dating is not enabled for this group' using errcode = 'OCG01';
     end if;
 
     if not exists (
@@ -49,7 +49,7 @@ begin
           and u.registration_status = 'registered'
           and u.intentional_dating_enabled = true
     ) then
-        raise exception 'both users must be opted-in group members';
+        raise exception 'both users must be opted-in group members' using errcode = 'OCG01';
     end if;
 
     insert into intentional_dating_intro (

@@ -11,19 +11,19 @@ declare
 begin
     -- Validate shared relationships between ticketing and event settings
     if p_ticket_types is not null and p_waitlist_enabled = true then
-        raise exception 'waitlist cannot be enabled for ticketed events';
+        raise exception 'waitlist cannot be enabled for ticketed events' using errcode = 'OCG01';
     end if;
 
     if p_ticket_types is not null and p_payment_currency_code is null then
-        raise exception 'ticketed events require payment_currency_code';
+        raise exception 'ticketed events require payment_currency_code' using errcode = 'OCG01';
     end if;
 
     if p_ticket_types is null and p_discount_codes is not null then
-        raise exception 'discount_codes require ticket_types';
+        raise exception 'discount_codes require ticket_types' using errcode = 'OCG01';
     end if;
 
     if p_ticket_types is null and p_payment_currency_code is not null then
-        raise exception 'payment_currency_code requires ticket_types';
+        raise exception 'payment_currency_code requires ticket_types' using errcode = 'OCG01';
     end if;
 
     if p_ticket_types is not null and p_payment_currency_code is not null then

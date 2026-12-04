@@ -13,7 +13,7 @@ declare
     v_member_id uuid;
 begin
     if p_role not in ('contributor', 'viewer') then
-        raise exception 'only contributor or viewer invitations are allowed';
+        raise exception 'only contributor or viewer invitations are allowed' using errcode = 'OCG01';
     end if;
 
     select g.alliance_id
@@ -50,7 +50,7 @@ begin
         end if;
 
         if v_member.role = 'owner' then
-            raise exception 'project owner role cannot be changed by invitation';
+            raise exception 'project owner role cannot be changed by invitation' using errcode = 'OCG01';
         end if;
 
         if v_member.invitation_status = 'accepted' then

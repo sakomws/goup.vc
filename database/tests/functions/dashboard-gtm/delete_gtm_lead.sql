@@ -100,7 +100,7 @@ select throws_ok(
         :'allianceID',
         :'missingLeadID'
     ),
-    'P0001',
+    'OCG01',
     'gtm lead not found',
     'Should reject deleting a missing lead'
 );
@@ -128,7 +128,7 @@ select throws_ok(
         :'allianceID',
         :'otherGroupID'
     ),
-    'P0001',
+    'OCG01',
     'gtm lead not found',
     'Should reject deleting a lead from another group'
 );

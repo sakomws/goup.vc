@@ -53,31 +53,31 @@ begin
            coalesce(v_event_ends_at, v_event_starts_at) is not null
            and coalesce(v_event_ends_at, v_event_starts_at) <= current_timestamp
        ) then
-        raise exception 'event not found or inactive';
+        raise exception 'event not found or inactive' using errcode = 'OCG01';
     end if;
 
     if v_registration_mode <> 'built_in' then
-        raise exception 'event does not use built-in registration';
+        raise exception 'event does not use built-in registration' using errcode = 'OCG01';
     end if;
 
     -- Require any payment recipient before validating provider compatibility
     if v_payment_recipient is null then
-        raise exception 'group payments recipient is not configured';
+        raise exception 'group payments recipient is not configured' using errcode = 'OCG01';
     end if;
 
     -- Require the server payments provider before checking group compatibility
     if p_configured_provider is null then
-        raise exception 'payments are not configured on this server';
+        raise exception 'payments are not configured on this server' using errcode = 'OCG01';
     end if;
 
     -- Require a recipient configured for the server payments provider
     if coalesce(v_payment_recipient->>'provider', '') <> p_configured_provider then
-        raise exception 'group payments recipient is not configured for the server payments provider';
+        raise exception 'group payments recipient is not configured for the server payments provider' using errcode = 'OCG01';
     end if;
 
     -- Require a payment currency to price the checkout session
     if v_currency_code is null then
-        raise exception 'ticketed event is missing payment_currency_code';
+        raise exception 'ticketed event is missing payment_currency_code' using errcode = 'OCG01';
     end if;
 
     perform validate_payment_currency_code(v_currency_code);

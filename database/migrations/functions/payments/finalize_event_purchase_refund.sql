@@ -27,7 +27,7 @@ begin
     where epr.event_purchase_refund_id = p_event_purchase_refund_id;
 
     if not found then
-        raise exception 'event purchase refund not found';
+        raise exception 'event purchase refund not found' using errcode = 'OCG01';
     end if;
 
     -- Lock the event before its purchase and durable refund
@@ -54,7 +54,7 @@ begin
     for update of ep, epr;
 
     if not found then
-        raise exception 'event purchase not found';
+        raise exception 'event purchase not found' using errcode = 'OCG01';
     end if;
 
     -- Load the locked durable refund state used by finalization

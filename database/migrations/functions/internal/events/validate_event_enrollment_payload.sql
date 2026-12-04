@@ -12,7 +12,7 @@ begin
     end if;
 
     if p_attendee_approval_required = true and p_ticket_types is not null then
-        raise exception 'approval-required events cannot be ticketed';
+        raise exception 'approval-required events cannot be ticketed' using errcode = 'OCG01';
     end if;
 end;
 $$ language plpgsql;

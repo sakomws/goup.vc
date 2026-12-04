@@ -58,11 +58,11 @@ begin
     )
     for update of e;
     if not found then
-        raise exception 'event not found or inactive';
+        raise exception 'event not found or inactive' using errcode = 'OCG01';
     end if;
 
     if v_registration_mode <> 'built_in' then
-        raise exception 'event does not use built-in registration';
+        raise exception 'event does not use built-in registration' using errcode = 'OCG01';
     end if;
 
     -- Track question requirements so waitlist joins can skip answer validation
@@ -88,7 +88,7 @@ begin
 
     -- Reject duplicate confirmed attendance before other enrollment paths
     if v_attendee_status = 'confirmed' then
-        raise exception 'user is already attending this event';
+        raise exception 'user is already attending this event' using errcode = 'OCG01';
     end if;
 
     -- Convert pending attendee lifecycle states into confirmed attendance
@@ -100,7 +100,7 @@ begin
         -- Only manual invitation rows can be accepted after public registration closes
         if not coalesce(v_attendee_manually_invited, false)
            and not v_registration_window_open then
-            raise exception 'event registration is not open';
+            raise exception 'event registration is not open' using errcode = 'OCG01';
         end if;
 
         -- These lifecycle rows confirm attendance, so validate answers here
@@ -136,7 +136,7 @@ begin
 
     -- New self-service attendance paths must start while public registration is open
     if not v_registration_window_open then
-        raise exception 'event registration is not open';
+        raise exception 'event registration is not open' using errcode = 'OCG01';
     end if;
 
     -- Route approval-required events through the invitation request flow
@@ -161,7 +161,7 @@ begin
                 select get_event_occupied_seat_count(p_event_id) into v_attendee_count;
 
                 if v_attendee_count >= v_capacity then
-                    raise exception 'event has reached capacity';
+                    raise exception 'event has reached capacity' using errcode = 'OCG01';
                 end if;
             end if;
 
@@ -182,12 +182,12 @@ begin
 
         -- Prevent duplicate pending requests from being created
         if v_invitation_request_status = 'pending' then
-            raise exception 'user has already requested an invitation for this event';
+            raise exception 'user has already requested an invitation for this event' using errcode = 'OCG01';
         end if;
 
         -- Prevent rejected users from resubmitting an invitation request
         if v_invitation_request_status = 'rejected' then
-            raise exception 'invitation request was rejected for this event';
+            raise exception 'invitation request was rejected for this event' using errcode = 'OCG01';
         end if;
 
         -- Create a new request instead of confirming attendance immediately
@@ -204,7 +204,7 @@ begin
         where ew.event_id = p_event_id
         and ew.user_id = p_user_id
     ) then
-        raise exception 'user is already on the waiting list for this event';
+        raise exception 'user is already on the waiting list for this event' using errcode = 'OCG01';
     end if;
 
     -- Check if event has capacity for more attendees
@@ -225,13 +225,13 @@ begin
                 on conflict (event_id, user_id) do nothing;
 
                 if not found then
-                    raise exception 'user is already on the waiting list for this event';
+                    raise exception 'user is already on the waiting list for this event' using errcode = 'OCG01';
                 end if;
 
                 return 'waitlisted';
             end if;
 
-            raise exception 'event has reached capacity';
+            raise exception 'event has reached capacity' using errcode = 'OCG01';
         end if;
     end if;
 
@@ -258,7 +258,7 @@ begin
     );
 
     if not found then
-        raise exception 'user is already attending this event';
+        raise exception 'user is already attending this event' using errcode = 'OCG01';
     end if;
 
     return 'attendee';

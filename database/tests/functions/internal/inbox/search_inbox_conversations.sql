@@ -243,7 +243,7 @@ select is(
 -- Should reject a request with both scopes
 select throws_ok(
     format($$select search_inbox_conversations(%L::uuid, %L::uuid, '{}'::jsonb)$$, :'groupID', :'userID'),
-    'P0001',
+    'OCG01',
     'exactly one inbox scope is required',
     'Should reject a request with both scopes'
 );
@@ -251,7 +251,7 @@ select throws_ok(
 -- Should reject a request without scope
 select throws_ok(
     $$select search_inbox_conversations(null, null, '{}'::jsonb)$$,
-    'P0001',
+    'OCG01',
     'exactly one inbox scope is required',
     'Should reject a request without scope'
 );

@@ -24,7 +24,7 @@ begin
           and deleted = false
           and active = true
     ) then
-        raise exception 'group not found or inactive';
+        raise exception 'group not found or inactive' using errcode = 'OCG01';
     end if;
 
     if p_event_id is not null and not exists (
@@ -34,7 +34,7 @@ begin
           and group_id = p_group_id
           and deleted = false
     ) then
-        raise exception 'event not found in group';
+        raise exception 'event not found in group' using errcode = 'OCG01';
     end if;
 
     v_permission := case
@@ -48,16 +48,16 @@ begin
         p_actor_user_id,
         v_permission
     ) then
-        raise exception 'custom domain permission required';
+        raise exception 'custom domain permission required' using errcode = 'OCG01';
     end if;
 
     v_hostname := normalize_custom_domain_hostname(p_hostname);
     if v_hostname is null or v_hostname = '' then
-        raise exception 'hostname is required';
+        raise exception 'hostname is required' using errcode = 'OCG01';
     end if;
 
     if p_verification_token is null or btrim(p_verification_token) = '' then
-        raise exception 'verification token is required';
+        raise exception 'verification token is required' using errcode = 'OCG01';
     end if;
 
     select custom_domain_id
@@ -112,8 +112,8 @@ begin
     return custom_domain_json(v_custom_domain);
 exception
     when unique_violation then
-        raise exception 'hostname is already assigned';
+        raise exception 'hostname is already assigned' using errcode = 'OCG01';
     when check_violation then
-        raise exception 'hostname is invalid';
+        raise exception 'hostname is invalid' using errcode = 'OCG01';
 end;
 $$;

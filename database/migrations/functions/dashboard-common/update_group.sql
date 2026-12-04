@@ -73,7 +73,7 @@ begin
                or coalesce(e.ends_at, e.starts_at) > current_timestamp
            )
        ) then
-        raise exception 'ticketed events require a payment recipient';
+        raise exception 'ticketed events require a payment recipient' using errcode = 'OCG01';
     end if;
 
     -- Update the group fields from the payload
@@ -142,7 +142,7 @@ begin
 
     -- Ensure the target group exists and is active
     if not found then
-        raise exception 'group not found or inactive';
+        raise exception 'group not found or inactive' using errcode = 'OCG01';
     end if;
 
     -- Track the update

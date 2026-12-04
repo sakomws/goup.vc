@@ -24,7 +24,7 @@ begin
     for update of ep;
 
     if not found then
-        raise exception 'refund request not found';
+        raise exception 'refund request not found' using errcode = 'OCG01';
     end if;
 
     select err.event_refund_request_id
@@ -35,7 +35,7 @@ begin
     for update;
 
     if not found then
-        raise exception 'refund request not found';
+        raise exception 'refund request not found' using errcode = 'OCG01';
     end if;
 
     -- Preserve the first durable approval decision on idempotent replays
@@ -57,7 +57,7 @@ begin
     if v_purchase.amount_minor <= 0
        or v_purchase.payment_provider_id is null
        or v_purchase.provider_payment_reference is null then
-        raise exception 'paid purchase is not ready for refund';
+        raise exception 'paid purchase is not ready for refund' using errcode = 'OCG01';
     end if;
 
     -- Persist the review decision before the asynchronous provider handoff

@@ -13,7 +13,7 @@ begin
     where event_purchase_id = p_event_purchase_id;
 
     if not found then
-        raise exception 'event purchase refund not found';
+        raise exception 'event purchase refund not found' using errcode = 'OCG01';
     end if;
 
     -- Return the durable provider and local finalization state

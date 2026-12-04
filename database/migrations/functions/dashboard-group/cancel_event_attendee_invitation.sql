@@ -20,7 +20,7 @@ begin
     for update of e;
 
     if not found then
-        raise exception 'event not found';
+        raise exception 'event not found' using errcode = 'OCG01';
     end if;
 
     -- Only manually-created pending invitations can be canceled
@@ -34,7 +34,7 @@ begin
     and status in ('invitation-pending', 'registration-questions-pending');
 
     if not found then
-        raise exception 'pending event invitation not found';
+        raise exception 'pending event invitation not found' using errcode = 'OCG01';
     end if;
 
     -- Track the cancellation

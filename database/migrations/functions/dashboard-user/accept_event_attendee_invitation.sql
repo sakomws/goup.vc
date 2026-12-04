@@ -30,7 +30,7 @@ begin
     for update of e;
 
     if not found then
-        raise exception 'event not found or inactive';
+        raise exception 'event not found or inactive' using errcode = 'OCG01';
     end if;
 
     -- Confirm the pending invitation
@@ -41,7 +41,7 @@ begin
     and status = 'invitation-pending';
 
     if not found then
-        raise exception 'pending event invitation not found';
+        raise exception 'pending event invitation not found' using errcode = 'OCG01';
     end if;
 
     -- Track the attendee decision

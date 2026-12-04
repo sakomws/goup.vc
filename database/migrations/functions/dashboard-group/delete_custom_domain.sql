@@ -20,7 +20,7 @@ begin
       and deleted = false;
 
     if not found then
-        raise exception 'group not found';
+        raise exception 'group not found' using errcode = 'OCG01';
     end if;
 
     if p_event_id is not null and not exists (
@@ -30,7 +30,7 @@ begin
           and group_id = p_group_id
           and deleted = false
     ) then
-        raise exception 'event not found in group';
+        raise exception 'event not found in group' using errcode = 'OCG01';
     end if;
 
     v_permission := case
@@ -44,7 +44,7 @@ begin
         p_actor_user_id,
         v_permission
     ) then
-        raise exception 'custom domain permission required';
+        raise exception 'custom domain permission required' using errcode = 'OCG01';
     end if;
 
     delete from custom_domain

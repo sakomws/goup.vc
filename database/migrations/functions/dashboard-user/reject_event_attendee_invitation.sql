@@ -21,7 +21,7 @@ begin
     and e.deleted = false;
 
     if not found then
-        raise exception 'event not found';
+        raise exception 'event not found' using errcode = 'OCG01';
     end if;
 
     -- Reject the pending invitation
@@ -32,7 +32,7 @@ begin
     and status = 'invitation-pending';
 
     if not found then
-        raise exception 'pending event invitation not found';
+        raise exception 'pending event invitation not found' using errcode = 'OCG01';
     end if;
 
     -- Track the attendee decision

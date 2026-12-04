@@ -49,7 +49,7 @@ begin
     for update of e;
 
     if v_event_before is null then
-        raise exception 'event not found or inactive';
+        raise exception 'event not found or inactive' using errcode = 'OCG01';
     end if;
 
     -- Parse payload values used across the update flow
@@ -90,7 +90,7 @@ begin
 
     if v_registration_questions <> coalesce(v_event_before->'registration_questions', '[]'::jsonb) then
         if questionnaire_answers_exist_for_event(p_event_id) then
-            raise exception 'registration questions cannot be changed after attendees have submitted answers';
+            raise exception 'registration questions cannot be changed after attendees have submitted answers' using errcode = 'OCG01';
         end if;
 
         if exists (
@@ -100,7 +100,7 @@ begin
             and ep.status = 'pending'
             and ep.hold_expires_at > current_timestamp
         ) then
-            raise exception 'registration questions cannot be changed while checkout holds are active';
+            raise exception 'registration questions cannot be changed while checkout holds are active' using errcode = 'OCG01';
         end if;
     end if;
 
@@ -131,21 +131,21 @@ begin
 
     -- Enforce attendee approval transition rules
     if v_event_attendee_approval_required = false and v_has_pending_invitation_requests then
-        raise exception 'approval-required events with pending invitation requests cannot disable approval';
+        raise exception 'approval-required events with pending invitation requests cannot disable approval' using errcode = 'OCG01';
     end if;
 
     -- Block approval-required attendance while queued users exist
     if v_event_attendee_approval_required = true and v_has_waitlist_entries then
-        raise exception 'approval-required events cannot have existing waitlist entries';
+        raise exception 'approval-required events cannot have existing waitlist entries' using errcode = 'OCG01';
     end if;
 
     -- Enforce ticketing transition rules
     if v_ticket_types is not null and not v_was_ticketed and v_has_existing_attendees then
-        raise exception 'ticketed events require an empty attendee list';
+        raise exception 'ticketed events require an empty attendee list' using errcode = 'OCG01';
     end if;
 
     if v_ticket_types is not null and v_has_waitlist_entries then
-        raise exception 'ticketed events cannot have existing waitlist entries';
+        raise exception 'ticketed events cannot have existing waitlist entries' using errcode = 'OCG01';
     end if;
 
     -- Validate enrollment and ticketing payload rules

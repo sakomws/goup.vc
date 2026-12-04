@@ -29,7 +29,7 @@ begin
     for update of s;
 
     if v_member_id is null then
-        raise exception 'bookable session or accepted membership not found';
+        raise exception 'bookable session or accepted membership not found' using errcode = 'OCG01';
     end if;
 
     select collaboration_office_hour_booking_id, status, booking_attempt
@@ -49,7 +49,7 @@ begin
     end if;
 
     if v_booking_exists and v_booking_status <> 'cancelled' then
-        raise exception 'completed office-hour booking cannot be booked again';
+        raise exception 'completed office-hour booking cannot be booked again' using errcode = 'OCG01';
     end if;
 
     if (
@@ -58,7 +58,7 @@ begin
         where b.collaboration_office_hour_session_id = p_session_id
           and b.status = 'booked'
     ) >= v_capacity then
-        raise exception 'office-hour session is at capacity';
+        raise exception 'office-hour session is at capacity' using errcode = 'OCG01';
     end if;
 
     if v_booking_exists then

@@ -16,7 +16,7 @@ begin
     for update;
 
     if not found then
-        raise exception 'free purchase not found';
+        raise exception 'free purchase not found' using errcode = 'OCG01';
     end if;
 
     -- Persist the refunded purchase state for the free checkout

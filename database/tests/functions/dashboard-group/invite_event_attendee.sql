@@ -220,7 +220,7 @@ select throws_ok(
         $$ select invite_event_attendee(%L, %L, %L, %L, 'registered@example.com') $$,
         :'actorID', :'groupID', :'eventID', :'registeredUserID'
     ),
-    'P0001',
+    'OCG01',
     'provide exactly one invite target',
     'Should reject invitations with both user_id and email'
 );
@@ -291,7 +291,7 @@ select throws_ok(
         $$ select invite_event_attendee(%L, %L, %L, %L, null) $$,
         :'actorID', :'groupID', :'eventID', :'registeredUserID'
     ),
-    'P0001',
+    'OCG01',
     'user already has a pending event invitation',
     'Should reject re-inviting users with a pending invitation'
 );
@@ -302,7 +302,7 @@ select throws_ok(
         $$ select invite_event_attendee(%L, %L, %L, %L, null) $$,
         :'actorID', :'groupID', :'eventID', :'confirmedAttendeeUserID'
     ),
-    'P0001',
+    'OCG01',
     'user is already attending this event',
     'Should reject re-inviting confirmed attendees'
 );
@@ -391,7 +391,7 @@ select throws_ok(
         $$ select invite_event_attendee(%L, %L, %L, null, 'unverified@example.com') $$,
         :'actorID', :'groupID', :'eventID'
     ),
-    'P0001',
+    'OCG01',
     'registered user email is not verified',
     'Should reject email invites for registered users with unverified email'
 );
@@ -445,7 +445,7 @@ select throws_ok(
         $$ select invite_event_attendee(%L, %L, %L, %L, null) $$,
         :'actorID', :'groupID', :'eventID', :'rejectedUserID'
     ),
-    'P0001',
+    'OCG01',
     'user rejected an invitation for this event',
     'Should reject re-inviting a user that rejected an event invitation'
 );
@@ -456,7 +456,7 @@ select throws_ok(
         $$ select invite_event_attendee(%L, %L, %L, %L, null) $$,
         :'actorID', :'groupID', :'ticketedEventID', :'registeredUserID'
     ),
-    'P0001',
+    'OCG01',
     'manual invitations are not available for ticketed events',
     'Should reject invitations for ticketed events'
 );
@@ -467,7 +467,7 @@ select throws_ok(
         $$ select invite_event_attendee(%L, %L, %L, %L, null) $$,
         :'actorID', :'groupID', :'unpublishedEventID', :'registeredUserID'
     ),
-    'P0001',
+    'OCG01',
     'event not found or inactive',
     'Should reject unpublished events'
 );
@@ -478,7 +478,7 @@ select throws_ok(
         $$ select invite_event_attendee(%L, %L, %L, %L, null) $$,
         :'actorID', :'groupID', :'canceledEventID', :'registeredUserID'
     ),
-    'P0001',
+    'OCG01',
     'event not found or inactive',
     'Should reject canceled events'
 );

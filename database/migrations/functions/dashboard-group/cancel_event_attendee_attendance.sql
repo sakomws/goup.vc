@@ -40,7 +40,7 @@ begin
     for update of e;
 
     if not found then
-        raise exception 'event not found or inactive';
+        raise exception 'event not found or inactive' using errcode = 'OCG01';
     end if;
 
     -- Capture the latest refundable purchase so paid cancels can auto-refund
@@ -78,7 +78,7 @@ begin
     end if;
 
     if not found then
-        raise exception 'confirmed event attendee not found';
+        raise exception 'confirmed event attendee not found' using errcode = 'OCG01';
     end if;
 
     -- Free purchases can be refunded locally; paid ones queue an organizer refund
