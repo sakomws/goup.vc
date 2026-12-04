@@ -87,7 +87,7 @@ select throws_ok(
         $sql$,
         :'allianceID'
     ),
-    'P0001',
+    'OCG01',
     'gtm lead already exists for this email or website',
     'Should reject duplicate emails in the same alliance'
 );

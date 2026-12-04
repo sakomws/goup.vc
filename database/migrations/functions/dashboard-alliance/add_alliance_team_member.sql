@@ -24,6 +24,6 @@ begin
 exception
     when unique_violation then
         -- Reject duplicate alliance team memberships
-        raise exception 'user is already a alliance team member';
+        raise exception 'user is already a alliance team member' using errcode = 'OCG01';
 end;
 $$ language plpgsql;

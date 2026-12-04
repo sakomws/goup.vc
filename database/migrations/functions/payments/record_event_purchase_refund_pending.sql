@@ -27,7 +27,7 @@ begin
     for update;
 
     if not found then
-        raise exception 'event purchase refund not found';
+        raise exception 'event purchase refund not found' using errcode = 'OCG01';
     end if;
 
     select *

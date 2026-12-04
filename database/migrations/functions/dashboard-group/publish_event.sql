@@ -39,7 +39,7 @@ begin
     for update of e;
 
     if not found then
-        raise exception 'event not found or inactive';
+        raise exception 'event not found or inactive' using errcode = 'OCG01';
     end if;
 
     -- Return early when the event is already published
@@ -50,19 +50,19 @@ begin
     -- Require checkout-critical ticketing configuration before publishing
     if v_has_ticket_types then
         if p_configured_provider is null then
-            raise exception 'payments are not configured on this server';
+            raise exception 'payments are not configured on this server' using errcode = 'OCG01';
         end if;
 
         if v_payment_recipient is null then
-            raise exception 'ticketed events require a payment recipient';
+            raise exception 'ticketed events require a payment recipient' using errcode = 'OCG01';
         end if;
 
         if coalesce(v_payment_recipient->>'provider', '') <> p_configured_provider then
-            raise exception 'ticketed events require a payment recipient for the server payments provider';
+            raise exception 'ticketed events require a payment recipient for the server payments provider' using errcode = 'OCG01';
         end if;
 
         if v_payment_currency_code is null then
-            raise exception 'ticketed events require payment_currency_code';
+            raise exception 'ticketed events require payment_currency_code' using errcode = 'OCG01';
         end if;
 
         perform validate_payment_currency_code(v_payment_currency_code);
@@ -70,7 +70,7 @@ begin
 
     -- Check that the event has a start date
     if v_starts_at is null then
-        raise exception 'event must have a start date to be published';
+        raise exception 'event must have a start date to be published' using errcode = 'OCG01';
     end if;
 
     -- Update event to mark as published

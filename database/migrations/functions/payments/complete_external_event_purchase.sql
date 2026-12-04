@@ -42,7 +42,7 @@ begin
     for update of e, g;
 
     if not found then
-        raise exception 'event not found';
+        raise exception 'event not found' using errcode = 'OCG01';
     end if;
 
     if not v_group_active
@@ -53,7 +53,7 @@ begin
            coalesce(v_event_ends_at, v_event_starts_at) is not null
            and coalesce(v_event_ends_at, v_event_starts_at) <= current_timestamp
        ) then
-        raise exception 'event not found or inactive';
+        raise exception 'event not found or inactive' using errcode = 'OCG01';
     end if;
 
     -- Lock the latest pending external purchase for this attendee
@@ -73,11 +73,11 @@ begin
     for update of ep;
 
     if not found then
-        raise exception 'pending external purchase not found';
+        raise exception 'pending external purchase not found' using errcode = 'OCG01';
     end if;
 
     if v_status <> 'pending' then
-        raise exception 'purchase is no longer pending';
+        raise exception 'purchase is no longer pending' using errcode = 'OCG01';
     end if;
 
     insert into event_attendee (event_id, user_id)
@@ -91,7 +91,7 @@ begin
     );
 
     if not found then
-        raise exception 'attendee cannot be confirmed for this event';
+        raise exception 'attendee cannot be confirmed for this event' using errcode = 'OCG01';
     end if;
 
     update event_purchase

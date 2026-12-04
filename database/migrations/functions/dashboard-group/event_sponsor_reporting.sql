@@ -10,7 +10,7 @@ declare
     v_inserted boolean;
 begin
     if p_metric not in ('impression', 'click') then
-        raise exception 'invalid sponsor engagement metric';
+        raise exception 'invalid sponsor engagement metric' using errcode = 'OCG01';
     end if;
 
     insert into event_sponsor_engagement_daily (
@@ -43,7 +43,7 @@ begin
         select 1 from event
         where event_id = p_event_id and not deleted
     ) then
-        raise exception 'event not found';
+        raise exception 'event not found' using errcode = 'OCG01';
     end if;
 
     with target_event as (
@@ -254,7 +254,7 @@ begin
         updated_at = current_timestamp;
 
     if not found then
-        raise exception 'event sponsor not found';
+        raise exception 'event sponsor not found' using errcode = 'OCG01';
     end if;
 end;
 $$ language plpgsql;
@@ -279,7 +279,7 @@ begin
     returning token into v_token;
 
     if v_token is null then
-        raise exception 'event not found';
+        raise exception 'event not found' using errcode = 'OCG01';
     end if;
     return v_token;
 end;

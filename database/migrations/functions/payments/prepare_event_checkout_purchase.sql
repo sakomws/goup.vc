@@ -134,7 +134,7 @@ begin
         v_event_registration_ends_at,
         v_event_starts_at
     ) then
-        raise exception 'event registration is not open';
+        raise exception 'event registration is not open' using errcode = 'OCG01';
     end if;
 
     -- Resolve the requested ticket, discount, and final amount

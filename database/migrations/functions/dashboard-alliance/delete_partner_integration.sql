@@ -11,7 +11,7 @@ begin
       and partner_integration_id = p_partner_integration_id;
 
     if not found then
-        raise exception 'partner integration not found';
+        raise exception 'partner integration not found' using errcode = 'OCG01';
     end if;
 
     perform insert_audit_log(

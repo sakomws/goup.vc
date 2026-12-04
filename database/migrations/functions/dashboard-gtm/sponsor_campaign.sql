@@ -36,7 +36,7 @@ begin
         select 1 from "group" where group_id = v_group_id
           and alliance_id = p_alliance_id and deleted = false
     ) then
-        raise exception 'group does not belong to alliance';
+        raise exception 'group does not belong to alliance' using errcode = 'OCG01';
     end if;
 
     insert into gtm_sponsor_package (
@@ -197,7 +197,7 @@ create or replace function set_gtm_sponsor_proposal_status(
 declare v_lead_id uuid;
 begin
     if p_status not in ('draft', 'sent', 'accepted', 'declined', 'expired', 'withdrawn') then
-        raise exception 'invalid proposal status';
+        raise exception 'invalid proposal status' using errcode = 'OCG01';
     end if;
     update gtm_sponsor_proposal p set status = p_status,
         sent_at = case
@@ -228,7 +228,7 @@ create or replace function set_gtm_task_state(
 declare v_lead_id uuid;
 begin
     if p_state not in ('open', 'completed', 'cancelled') then
-        raise exception 'invalid task state';
+        raise exception 'invalid task state' using errcode = 'OCG01';
     end if;
     update gtm_task t set state = p_state,
         completed_at = case when p_state = 'completed' then current_timestamp else null end,
@@ -294,7 +294,7 @@ create or replace function set_gtm_sponsor_deliverable_state(
 declare v_lead_id uuid;
 begin
     if p_state not in ('pending', 'in_progress', 'delivered', 'waived') then
-        raise exception 'invalid deliverable state';
+        raise exception 'invalid deliverable state' using errcode = 'OCG01';
     end if;
     update gtm_sponsor_deliverable d set state = p_state,
         completed_at = case when p_state = 'delivered' then current_timestamp else null end,

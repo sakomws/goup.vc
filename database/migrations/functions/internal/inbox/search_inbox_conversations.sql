@@ -16,7 +16,7 @@ declare
 begin
     -- Require exactly one scope
     if (p_group_id is null) = (p_user_id is null) then
-        raise exception 'exactly one inbox scope is required';
+        raise exception 'exactly one inbox scope is required' using errcode = 'OCG01';
     end if;
 
     -- Parse pagination and status filters

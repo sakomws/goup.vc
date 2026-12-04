@@ -12,7 +12,7 @@ begin
         where gtm_lead_id = p_gtm_lead_id
           and alliance_id = p_alliance_id
     ) then
-        raise exception 'gtm lead not found';
+        raise exception 'gtm lead not found' using errcode = 'OCG01';
     end if;
 
     v_group_id := nullif(p_input->>'group_id', '')::uuid;
@@ -23,7 +23,7 @@ begin
               and alliance_id = p_alliance_id
               and deleted = false
         ) then
-            raise exception 'group does not belong to alliance';
+            raise exception 'group does not belong to alliance' using errcode = 'OCG01';
         end if;
     end if;
 

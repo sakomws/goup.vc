@@ -13,7 +13,7 @@ begin
         where u.user_id = p_actor_user_id
         and u.platform_admin = true
     ) then
-        raise exception 'platform admin permission required';
+        raise exception 'platform admin permission required' using errcode = 'OCG01';
     end if;
 
     insert into alliance (
@@ -67,8 +67,8 @@ begin
     return v_alliance_id;
 exception
     when unique_violation then
-        raise exception 'alliance already exists';
+        raise exception 'alliance already exists' using errcode = 'OCG01';
     when check_violation then
-        raise exception 'alliance input is invalid';
+        raise exception 'alliance input is invalid' using errcode = 'OCG01';
 end;
 $$ language plpgsql;

@@ -12,7 +12,7 @@ begin
     and (members_only = false or p_viewer_user_id is not null);
 
     if v_job.job_id is null then
-        raise exception 'job not found';
+        raise exception 'job not found' using errcode = 'OCG01';
     end if;
 
     return job_summary_json(v_job) || jsonb_build_object(

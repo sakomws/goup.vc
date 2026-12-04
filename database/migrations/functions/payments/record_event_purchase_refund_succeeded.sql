@@ -28,7 +28,7 @@ begin
     where epr.event_purchase_refund_id = p_event_purchase_refund_id;
 
     if not found then
-        raise exception 'event purchase refund not found';
+        raise exception 'event purchase refund not found' using errcode = 'OCG01';
     end if;
 
     perform 1
@@ -45,7 +45,7 @@ begin
     for update of ep, epr;
 
     if not found then
-        raise exception 'event purchase refund not found';
+        raise exception 'event purchase refund not found' using errcode = 'OCG01';
     end if;
 
     select *
@@ -118,7 +118,7 @@ begin
                 and status = 'refunded';
 
                 if not found then
-                    raise exception 'finalized event purchase not found';
+                    raise exception 'finalized event purchase not found' using errcode = 'OCG01';
                 end if;
             end if;
         end if;

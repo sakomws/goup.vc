@@ -12,7 +12,7 @@ declare
     v_request_count int;
 begin
     if v_message is null then
-        raise exception 'message is required';
+        raise exception 'message is required' using errcode = 'OCG01';
     end if;
 
     select
@@ -28,15 +28,15 @@ begin
       and registration_status = 'registered';
 
     if v_recipient.user_id is null then
-        raise exception 'member not found';
+        raise exception 'member not found' using errcode = 'OCG01';
     end if;
 
     if v_recipient.user_id = p_requester_user_id then
-        raise exception 'you cannot request coffee from yourself';
+        raise exception 'you cannot request coffee from yourself' using errcode = 'OCG01';
     end if;
 
     if not v_recipient.coffee_meet_enabled then
-        raise exception 'member does not accept coffee requests';
+        raise exception 'member does not accept coffee requests' using errcode = 'OCG01';
     end if;
 
     select user_id, email, username, name
@@ -47,7 +47,7 @@ begin
       and registration_status = 'registered';
 
     if v_requester.user_id is null then
-        raise exception 'requester not found';
+        raise exception 'requester not found' using errcode = 'OCG01';
     end if;
 
     insert into coffee_meet_request (

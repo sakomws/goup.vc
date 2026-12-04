@@ -21,7 +21,7 @@ begin
     for update of e;
 
     if not found then
-        raise exception 'event not found';
+        raise exception 'event not found' using errcode = 'OCG01';
     end if;
 
     -- Insert missing primary and co-speaker users from approved CFS submissions

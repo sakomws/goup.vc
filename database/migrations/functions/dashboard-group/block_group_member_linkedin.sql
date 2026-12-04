@@ -15,11 +15,11 @@ begin
       and gm.user_id = p_user_id;
 
     if not found then
-        raise exception 'user is not a group member';
+        raise exception 'user is not a group member' using errcode = 'OCG01';
     end if;
 
     if nullif(trim(v_linkedin_subject), '') is null then
-        raise exception 'user does not have a linked LinkedIn account';
+        raise exception 'user does not have a linked LinkedIn account' using errcode = 'OCG01';
     end if;
 
     insert into linkedin_blocklist (

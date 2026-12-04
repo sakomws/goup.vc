@@ -13,11 +13,11 @@ declare
     v_request_count int;
 begin
     if v_audience_type not in ('individual', 'business') then
-        raise exception 'invalid mentorship request type';
+        raise exception 'invalid mentorship request type' using errcode = 'OCG01';
     end if;
 
     if v_message is null then
-        raise exception 'message is required';
+        raise exception 'message is required' using errcode = 'OCG01';
     end if;
 
     select
@@ -35,19 +35,19 @@ begin
       and registration_status = 'registered';
 
     if v_mentor.user_id is null then
-        raise exception 'mentor not found';
+        raise exception 'mentor not found' using errcode = 'OCG01';
     end if;
 
     if v_mentor.user_id = p_requester_user_id then
-        raise exception 'you cannot request mentorship from yourself';
+        raise exception 'you cannot request mentorship from yourself' using errcode = 'OCG01';
     end if;
 
     if v_audience_type = 'individual' and not v_mentor.mentorship_individuals then
-        raise exception 'mentor does not accept individual mentorship requests';
+        raise exception 'mentor does not accept individual mentorship requests' using errcode = 'OCG01';
     end if;
 
     if v_audience_type = 'business' and not v_mentor.mentorship_businesses then
-        raise exception 'mentor does not accept business mentorship requests';
+        raise exception 'mentor does not accept business mentorship requests' using errcode = 'OCG01';
     end if;
 
     select user_id, email, username, name
@@ -58,7 +58,7 @@ begin
       and registration_status = 'registered';
 
     if v_requester.user_id is null then
-        raise exception 'requester not found';
+        raise exception 'requester not found' using errcode = 'OCG01';
     end if;
 
     insert into mentorship_request (

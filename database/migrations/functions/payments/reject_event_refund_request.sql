@@ -31,7 +31,7 @@ begin
     for update of ep, err;
 
     if not found then
-        raise exception 'refund request not found';
+        raise exception 'refund request not found' using errcode = 'OCG01';
     end if;
 
     -- Restore the purchase to its completed state

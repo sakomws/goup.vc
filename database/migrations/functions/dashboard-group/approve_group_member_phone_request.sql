@@ -15,7 +15,7 @@ begin
       and status = 'pending';
 
     if not found then
-        raise exception 'phone request not found';
+        raise exception 'phone request not found' using errcode = 'OCG01';
     end if;
 end;
 $$;

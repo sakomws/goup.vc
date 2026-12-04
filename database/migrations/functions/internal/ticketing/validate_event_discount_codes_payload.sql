@@ -90,7 +90,7 @@ begin
                 raise exception 'percentage discount codes cannot include amount_minor' using errcode = 'OCG01';
             end if;
         else
-            raise exception 'discount codes require a valid kind';
+            raise exception 'discount codes require a valid kind' using errcode = 'OCG01';
         end if;
     end loop;
 end;

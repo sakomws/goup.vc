@@ -15,7 +15,7 @@ begin
         where gtm_lead_id = v_lead_id
           and alliance_id = p_alliance_id;
         if not found then
-            raise exception 'gtm lead not found';
+            raise exception 'gtm lead not found' using errcode = 'OCG01';
         end if;
 
         update gtm_agent_draft

@@ -25,7 +25,7 @@ begin
     where ep.event_purchase_id = p_event_purchase_id;
 
     if not found then
-        raise exception 'purchase not found';
+        raise exception 'purchase not found' using errcode = 'OCG01';
     end if;
 
     -- Lock the event and group first to keep a consistent event -> purchase
@@ -52,7 +52,7 @@ begin
     for update of e, g;
 
     if not found then
-        raise exception 'purchase not found';
+        raise exception 'purchase not found' using errcode = 'OCG01';
     end if;
 
     -- Lock the purchase before validating and completing it
@@ -80,24 +80,24 @@ begin
     for update of ep;
 
     if not found then
-        raise exception 'purchase not found';
+        raise exception 'purchase not found' using errcode = 'OCG01';
     end if;
 
     -- Validate that the locked purchase is still eligible for local completion
     if v_status <> 'pending' then
-        raise exception 'purchase is no longer pending';
+        raise exception 'purchase is no longer pending' using errcode = 'OCG01';
     end if;
 
     if v_amount_minor <> 0 then
-        raise exception 'only free purchases can be completed locally';
+        raise exception 'only free purchases can be completed locally' using errcode = 'OCG01';
     end if;
 
     if v_hold_expires_at is not null and v_hold_expires_at <= current_timestamp then
-        raise exception 'purchase hold has expired';
+        raise exception 'purchase hold has expired' using errcode = 'OCG01';
     end if;
 
     if v_recovery_pending then
-        raise exception 'checkout is unavailable while refund recovery is in progress';
+        raise exception 'checkout is unavailable while refund recovery is in progress' using errcode = 'OCG01';
     end if;
 
     -- Ensure the event is still active before completing the free purchase
@@ -109,7 +109,7 @@ begin
            coalesce(v_event_ends_at, v_event_starts_at) is not null
            and coalesce(v_event_ends_at, v_event_starts_at) <= current_timestamp
        ) then
-        raise exception 'event not found or inactive';
+        raise exception 'event not found or inactive' using errcode = 'OCG01';
     end if;
 
     -- Add the attendee and persist the completed free purchase
@@ -129,7 +129,7 @@ begin
 
     -- Never complete the purchase without a confirmed attendee row
     if not found then
-        raise exception 'attendee cannot be confirmed for this event';
+        raise exception 'attendee cannot be confirmed for this event' using errcode = 'OCG01';
     end if;
 
     update event_purchase

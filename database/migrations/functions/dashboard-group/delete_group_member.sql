@@ -10,7 +10,7 @@ begin
       and user_id = p_user_id;
 
     if not found then
-        raise exception 'user is not a group member';
+        raise exception 'user is not a group member' using errcode = 'OCG01';
     end if;
 
     perform insert_audit_log(

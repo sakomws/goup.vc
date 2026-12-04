@@ -101,7 +101,7 @@ declare
     v_result jsonb;
 begin
     if p_audience not in ('attendee', 'speaker', 'sponsor-contact') then
-        raise exception 'invalid survey audience';
+        raise exception 'invalid survey audience' using errcode = 'OCG01';
     end if;
     perform ensure_event_surveys(p_event_id);
 
@@ -156,7 +156,7 @@ begin
       and event_survey_user_is_eligible(e.event_id, survey.audience, p_user_id);
 
     if v_questions is null then
-        raise exception 'survey unavailable or user is not eligible';
+        raise exception 'survey unavailable or user is not eligible' using errcode = 'OCG01';
     end if;
 
     perform validate_questionnaire_answers_payload(v_questions, p_answers);
@@ -167,13 +167,13 @@ begin
         where jsonb_typeof(answer->'value') = 'string'
           and length(answer->>'value') > 4000
     ) then
-        raise exception 'survey free-text answer is too long';
+        raise exception 'survey free-text answer is too long' using errcode = 'OCG01';
     end if;
 
     insert into event_survey_response (event_id, audience, user_id, answers)
     values (p_event_id, p_audience, p_user_id, p_answers);
 exception when unique_violation then
-    raise exception 'survey response already submitted';
+    raise exception 'survey response already submitted' using errcode = 'OCG01';
 end;
 $$ language plpgsql;
 
@@ -187,7 +187,7 @@ declare
 begin
     if p_audience is not null
        and p_audience not in ('attendee', 'speaker', 'sponsor-contact') then
-        raise exception 'invalid survey audience';
+        raise exception 'invalid survey audience' using errcode = 'OCG01';
     end if;
     if not exists (
         select 1
@@ -196,7 +196,7 @@ begin
           and group_id = p_group_id
           and not deleted
     ) then
-        raise exception 'event not found';
+        raise exception 'event not found' using errcode = 'OCG01';
     end if;
     perform ensure_event_surveys(p_event_id);
 

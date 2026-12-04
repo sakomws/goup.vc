@@ -55,7 +55,7 @@ begin
       and e.group_id = p_group_id;
 
     if not found then
-        raise exception 'event purchase refund not found';
+        raise exception 'event purchase refund not found' using errcode = 'OCG01';
     end if;
 
     perform 1
@@ -118,7 +118,7 @@ begin
         p_actor_user_id,
         'group.events.write'
     ) then
-        raise exception 'events write access is required';
+        raise exception 'events write access is required' using errcode = 'OCG01';
     end if;
 
     -- Treat an exact repeated completion as an idempotent operator retry

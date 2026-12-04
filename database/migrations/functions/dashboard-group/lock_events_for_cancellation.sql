@@ -15,7 +15,7 @@ declare
 begin
     -- Reject empty cancellation scopes
     if cardinality(v_event_ids) = 0 then
-        raise exception 'event_ids cannot be empty';
+        raise exception 'event_ids cannot be empty' using errcode = 'OCG01';
     end if;
 
     -- Lock every active target in canonical order to serialize attendance changes

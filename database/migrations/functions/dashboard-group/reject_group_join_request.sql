@@ -14,7 +14,7 @@ begin
     and status = 'pending';
 
     if not found then
-        raise exception 'pending group join request not found';
+        raise exception 'pending group join request not found' using errcode = 'OCG01';
     end if;
 
     perform insert_audit_log(

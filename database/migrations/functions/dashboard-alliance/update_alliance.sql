@@ -59,7 +59,7 @@ begin
 
     -- Ensure the target alliance exists
     if not found then
-        raise exception 'alliance not found';
+        raise exception 'alliance not found' using errcode = 'OCG01';
     end if;
 
     -- Track the alliance update

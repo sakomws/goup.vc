@@ -11,11 +11,11 @@ language plpgsql
 as $$
 begin
     if p_start_at is null or p_end_at is null or p_start_at >= p_end_at then
-        raise exception 'start_at must be before end_at';
+        raise exception 'start_at must be before end_at' using errcode = 'OCG01';
     end if;
 
     if p_limit is null or p_limit < 1 or p_limit > 50 then
-        raise exception 'limit must be between 1 and 50';
+        raise exception 'limit must be between 1 and 50' using errcode = 'OCG01';
     end if;
 
     return (

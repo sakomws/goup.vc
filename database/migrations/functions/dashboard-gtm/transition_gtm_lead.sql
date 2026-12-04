@@ -16,11 +16,11 @@ begin
       and alliance_id = p_alliance_id;
 
     if not found then
-        raise exception 'gtm lead not found';
+        raise exception 'gtm lead not found' using errcode = 'OCG01';
     end if;
 
     if not gtm_is_legal_transition(v_lead.stage, v_stage, coalesce(p_human, true)) then
-        raise exception 'illegal gtm stage transition from % to %', v_lead.stage, v_stage;
+        raise exception 'illegal gtm stage transition from % to %', v_lead.stage, v_stage using errcode = 'OCG01';
     end if;
 
     if v_stage = 'lost' and not exists (
@@ -28,7 +28,7 @@ begin
         where code = coalesce(nullif(trim(p_details->>'lost_reason'), ''), v_lead.lost_reason)
           and active
     ) then
-        raise exception 'a standardized lost reason is required';
+        raise exception 'a standardized lost reason is required' using errcode = 'OCG01';
     end if;
 
     update gtm_lead

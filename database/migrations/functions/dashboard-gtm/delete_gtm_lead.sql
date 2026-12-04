@@ -13,11 +13,11 @@ begin
       and alliance_id = p_alliance_id;
 
     if not found then
-        raise exception 'gtm lead not found';
+        raise exception 'gtm lead not found' using errcode = 'OCG01';
     end if;
 
     if p_group_id is not null and v_lead.group_id is distinct from p_group_id then
-        raise exception 'gtm lead not found';
+        raise exception 'gtm lead not found' using errcode = 'OCG01';
     end if;
 
     perform insert_audit_log(

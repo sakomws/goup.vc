@@ -32,7 +32,7 @@ begin
         where landscape_entry_id = (p_project->>'landscape_entry_id')::uuid
           and alliance_id = v_alliance_id
     ) then
-        raise exception 'landscape entry must belong to the group alliance';
+        raise exception 'landscape entry must belong to the group alliance' using errcode = 'OCG01';
     end if;
 
     if p_project->>'group_accelerator_cohort_id' is not null and not exists (
@@ -42,7 +42,7 @@ begin
         where c.group_accelerator_cohort_id = (p_project->>'group_accelerator_cohort_id')::uuid
           and p.group_id = p_group_id
     ) then
-        raise exception 'accelerator cohort must belong to the group';
+        raise exception 'accelerator cohort must belong to the group' using errcode = 'OCG01';
     end if;
 
     v_lifecycle := coalesce(nullif(p_project->>'lifecycle', ''), 'proposed');

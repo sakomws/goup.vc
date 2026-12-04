@@ -21,13 +21,13 @@ begin
       and alliance_id = p_alliance_id;
 
     if not found then
-        raise exception 'gtm agent draft not found';
+        raise exception 'gtm agent draft not found' using errcode = 'OCG01';
     end if;
     if v_draft.status <> 'pending' then
-        raise exception 'gtm agent draft is not pending';
+        raise exception 'gtm agent draft is not pending' using errcode = 'OCG01';
     end if;
     if v_status not in ('approved', 'rejected') then
-        raise exception 'gtm agent draft review status must be approved or rejected';
+        raise exception 'gtm agent draft review status must be approved or rejected' using errcode = 'OCG01';
     end if;
 
     v_body := coalesce(p_input->>'body', v_draft.body);

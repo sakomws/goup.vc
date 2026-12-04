@@ -136,7 +136,7 @@ select throws_ok(
         :'otherGroupID',
         :'eventID'
     ),
-    'P0001',
+    'OCG01',
     'event not found',
     'dashboard rejects an event belonging to another group'
 );

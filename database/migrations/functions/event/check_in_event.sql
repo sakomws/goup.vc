@@ -22,16 +22,16 @@ begin
     and e.canceled = false
     for update of e;
     if not found then
-        raise exception 'event not found or inactive';
+        raise exception 'event not found or inactive' using errcode = 'OCG01';
     end if;
 
     -- Validate start time and check-in window unless bypassing
     if not p_bypass_window then
         if v_starts_at is null then
-            raise exception 'event has no start time';
+            raise exception 'event has no start time' using errcode = 'OCG01';
         end if;
         if not is_event_check_in_window_open(p_alliance_id, p_event_id) then
-            raise exception 'check-in window closed';
+            raise exception 'check-in window closed' using errcode = 'OCG01';
         end if;
     end if;
 
@@ -43,7 +43,7 @@ begin
         and ea.user_id = p_user_id
         and ea.status = 'confirmed'
     ) then
-        raise exception 'user is not registered for this event';
+        raise exception 'user is not registered for this event' using errcode = 'OCG01';
     end if;
 
     -- Update check-in status

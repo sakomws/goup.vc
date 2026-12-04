@@ -26,7 +26,7 @@ begin
       and alliance_id = p_alliance_id;
 
     if not found then
-        raise exception 'landscape entry not found';
+        raise exception 'landscape entry not found' using errcode = 'OCG01';
     end if;
 
     if trim(p_input->>'kind') = 'accelerator' then

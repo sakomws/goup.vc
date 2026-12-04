@@ -21,10 +21,10 @@ begin
       and e.deleted = false;
 
     if v_primary_group_id is null then
-        raise exception 'event not found';
+        raise exception 'event not found' using errcode = 'OCG01';
     end if;
     if v_primary_group_id = p_cohost_group_id then
-        raise exception 'a group cannot co-host its own event';
+        raise exception 'a group cannot co-host its own event' using errcode = 'OCG01';
     end if;
     if not user_has_group_permission(
         v_primary_alliance_id,
@@ -32,7 +32,7 @@ begin
         p_actor_user_id,
         'group.events.write'
     ) then
-        raise exception 'not allowed to co-host this event';
+        raise exception 'not allowed to co-host this event' using errcode = 'OCG01';
     end if;
 
     select alliance_id into v_cohost_alliance_id
@@ -41,7 +41,7 @@ begin
       and active = true
       and deleted = false;
     if v_cohost_alliance_id is null then
-        raise exception 'co-host group not found or inactive';
+        raise exception 'co-host group not found or inactive' using errcode = 'OCG01';
     end if;
 
     v_auto_approve := user_has_group_permission(
