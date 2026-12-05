@@ -8,6 +8,10 @@ import {
 const BOOLEAN_TOGGLE_BOUND_KEY = "booleanToggleBound";
 const SECTION_TABS_BOUND_KEY = "sectionTabsBound";
 
+// Guards programmatic section clicks so every bound listener ignores them,
+// including one bound on a wider root than the element dispatching the click.
+let skipSectionClickActivation = false;
+
 /**
  * Builds a list of existing form ids for page-level wiring.
  * @param {string[]} formIds Candidate form ids.
@@ -60,8 +64,6 @@ export const bindBooleanToggle = ({ toggle, hiddenInput, onChange = () => {}, sy
  * @returns {{activateSection: (sectionName: string) => void, displayActiveSection: (sectionName: string) => void}} Section API.
  */
 export const initializeSectionTabs = ({ root = document, onSectionChange = () => {} } = {}) => {
-  let skipSectionClickActivation = false;
-
   const getTabButtons = () => Array.from(root.querySelectorAll("[data-section]"));
 
   const getSectionSelects = () => Array.from(root.querySelectorAll("[data-section-select]"));
@@ -174,6 +176,7 @@ export const initializeSectionTabs = ({ root = document, onSectionChange = () =>
       }
 
       displayActiveSection(button.getAttribute("data-section") || "");
+      scrollToTop();
     });
 
     root.addEventListener("change", (event) => {
@@ -184,6 +187,7 @@ export const initializeSectionTabs = ({ root = document, onSectionChange = () =>
 
       const selectedSectionName = select.value || "";
       activateSection(selectedSectionName);
+      scrollToTop();
     });
   }
 
