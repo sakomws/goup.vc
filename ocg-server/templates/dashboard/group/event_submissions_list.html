@@ -16,8 +16,7 @@ description = "Review and manage call for speakers submissions.") -}}
             data-submission-email-open
             data-audience="approved"
             {% if event_canceled -%}
-              disabled
-              title="Canceled events cannot send speaker emails."
+              disabled title="Canceled events cannot send speaker emails."
             {% endif -%}>Email approved</button>
     <button type="button"
             class="btn-primary-outline btn-mini
@@ -27,8 +26,7 @@ description = "Review and manage call for speakers submissions.") -}}
             data-submission-email-open
             data-audience="rejected"
             {% if event_canceled -%}
-              disabled
-              title="Canceled events cannot send speaker emails."
+              disabled title="Canceled events cannot send speaker emails."
             {% endif -%}>Email rejected</button>
     <button type="button"
             class="btn-primary btn-mini
@@ -38,8 +36,7 @@ description = "Review and manage call for speakers submissions.") -}}
             data-submission-email-open
             data-audience="all"
             {% if event_canceled -%}
-              disabled
-              title="Canceled events cannot send speaker emails."
+              disabled title="Canceled events cannot send speaker emails."
             {% endif -%}>Email all</button>
   {% endif -%}
   <a href="/dashboard/group/events/{{ event_id }}/submissions.csv"
@@ -90,38 +87,42 @@ description = "Review and manage call for speakers submissions.") -}}
         </div>
       </div>
       <div class="flex flex-col gap-3 md:flex-row md:items-center">
-      <div class="min-w-0 w-full md:w-1/2 md:pe-6 md:me-auto">
-        {% if event_cfs_labels.is_empty() -%}
-          <label for="submissions-label-filter-empty" class="sr-only">Filter by labels</label>
-          <input id="submissions-label-filter-empty"
-                 type="text"
-                 placeholder="Search labels"
-                 class="input-primary"
-                 disabled>
-        {% else -%}
-          <label for="submissions-label-filter" class="sr-only">Filter by labels</label>
-          <cfs-label-selector id="submissions-label-filter" name="label_ids" labels="{{ event_cfs_labels|json }}" selected="{{ selected_event_cfs_label_ids|json }}" no-label-count="{{ unlabeled_submissions_count }}" {% if no_labels -%} no-label-selected {% endif -%} include-no-label placeholder="Search labels" compact selected-in-input show-counts></cfs-label-selector>
-        {% endif -%}
-      </div>
-      <div class="flex min-w-0 items-center gap-2 md:ms-auto md:justify-end">
-        <label for="submissions-sort"
-               class="shrink-0 font-semibold text-[0.775rem] text-nowrap text-black leading-6">
-          Sort by
-        </label>
-        <select id="submissions-sort"
-                name="sort"
-                class="block min-w-0 w-full sm:w-56 px-3 text-sm h-[42px] text-stone-900 bg-white border border-stone-200 rounded-full focus:outline-none focus:ring-0 focus:border-stone-200 hover:border-primary-500 focus:hover:border-primary-500 transition-colors">
-          <option value="created-desc"
-                  {% if sort == "created-desc" %}selected{% endif %}>Submitted (newest)</option>
-          <option value="created-asc" {% if sort == "created-asc" %}selected{% endif %}>Submitted (oldest)</option>
-          <option value="ratings-count-desc"
-                  {% if sort == "ratings-count-desc" %}selected{% endif %}>Ratings count (high to low)</option>
-          <option value="ratings-count-asc"
-                  {% if sort == "ratings-count-asc" %}selected{% endif %}>Ratings count (low to high)</option>
-          <option value="stars-desc" {% if sort == "stars-desc" %}selected{% endif %}>Stars (high to low)</option>
-          <option value="stars-asc" {% if sort == "stars-asc" %}selected{% endif %}>Stars (low to high)</option>
-        </select>
-      </div>
+        <div class="min-w-0 w-full md:w-1/2 md:pe-6 md:me-auto">
+          {% if event_cfs_labels.is_empty() -%}
+            <label for="submissions-label-filter-empty" class="sr-only">Filter by labels</label>
+            <input id="submissions-label-filter-empty"
+                   type="text"
+                   placeholder="Search labels"
+                   class="input-primary"
+                   disabled>
+          {% else -%}
+            <label for="submissions-label-filter" class="sr-only">Filter by labels</label>
+            <cfs-label-selector id="submissions-label-filter" name="label_ids" labels="{{ event_cfs_labels|json }}" selected="{{ selected_event_cfs_label_ids|json }}" no-label-count="{{ unlabeled_submissions_count }}"
+            {% if no_labels -%}
+              no-label-selected
+            {% endif -%}
+            include-no-label placeholder="Search labels" compact selected-in-input show-counts></cfs-label-selector>
+          {% endif -%}
+        </div>
+        <div class="flex min-w-0 items-center gap-2 md:ms-auto md:justify-end">
+          <label for="submissions-sort"
+                 class="shrink-0 font-semibold text-[0.775rem] text-nowrap text-black leading-6">
+            Sort by
+          </label>
+          <select id="submissions-sort"
+                  name="sort"
+                  class="block min-w-0 w-full sm:w-56 px-3 text-sm h-[42px] text-stone-900 bg-white border border-stone-200 rounded-full focus:outline-none focus:ring-0 focus:border-stone-200 hover:border-primary-500 focus:hover:border-primary-500 transition-colors">
+            <option value="created-desc"
+                    {% if sort == "created-desc" %}selected{% endif %}>Submitted (newest)</option>
+            <option value="created-asc" {% if sort == "created-asc" %}selected{% endif %}>Submitted (oldest)</option>
+            <option value="ratings-count-desc"
+                    {% if sort == "ratings-count-desc" %}selected{% endif %}>Ratings count (high to low)</option>
+            <option value="ratings-count-asc"
+                    {% if sort == "ratings-count-asc" %}selected{% endif %}>Ratings count (low to high)</option>
+            <option value="stars-desc" {% if sort == "stars-desc" %}selected{% endif %}>Stars (high to low)</option>
+            <option value="stars-asc" {% if sort == "stars-asc" %}selected{% endif %}>Stars (low to high)</option>
+          </select>
+        </div>
       </div>
     </div>
   </form>
@@ -213,12 +214,7 @@ description = "Review and manage call for speakers submissions.") -}}
                                   hx-swap="none"
                                   hx-disabled-elt="this"
                                   {% if event_canceled || !submission.has_session() -%}
-                                    disabled
-                                    title="{% if event_canceled -%}
-                                             Canceled events cannot send speaker emails.
-                                           {% else -%}
-                                             Add this talk to the agenda before emailing that it is listed.
-                                           {% endif -%}"
+                                    disabled title="{%- if event_canceled -%}Canceled events cannot send speaker emails.{%- else -%}Add this talk to the agenda before emailing that it is listed.{%- endif -%}"
                                   {% endif -%}>Email listed</button>
                         {% endif -%}
                         {% if submission.prep_email_sent("profile") -%}
@@ -233,8 +229,7 @@ description = "Review and manage call for speakers submissions.") -}}
                                   hx-swap="none"
                                   hx-disabled-elt="this"
                                   {% if event_canceled -%}
-                                    disabled
-                                    title="Canceled events cannot send speaker emails."
+                                    disabled title="Canceled events cannot send speaker emails."
                                   {% endif -%}>Email photo and bio</button>
                         {% endif -%}
                         {% if submission.prep_email_sent("slides") -%}
@@ -249,8 +244,7 @@ description = "Review and manage call for speakers submissions.") -}}
                                   hx-swap="none"
                                   hx-disabled-elt="this"
                                   {% if event_canceled -%}
-                                    disabled
-                                    title="Canceled events cannot send speaker emails."
+                                    disabled title="Canceled events cannot send speaker emails."
                                   {% endif -%}>Email slides</button>
                         {% endif -%}
                         {% if submission.prep_email_sent("schedule") -%}
@@ -265,12 +259,7 @@ description = "Review and manage call for speakers submissions.") -}}
                                   hx-swap="none"
                                   hx-disabled-elt="this"
                                   {% if event_canceled || !event_has_venue || !submission.has_schedule_details() -%}
-                                    disabled
-                                    title="{% if event_canceled -%}
-                                             Canceled events cannot send speaker emails.
-                                           {% else -%}
-                                             Assign a track, session time, and venue before emailing the schedule.
-                                           {% endif -%}"
+                                    disabled title="{%- if event_canceled -%}Canceled events cannot send speaker emails.{%- else -%}Assign a track, session time, and venue before emailing the schedule.{%- endif -%}"
                                   {% endif -%}>Email schedule</button>
                         {% endif -%}
                       </div>
