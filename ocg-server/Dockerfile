@@ -14,8 +14,6 @@ RUN mkdir -p ocg-redirector/src ocg-server/src \
     && cargo chef prepare --recipe-path recipe.json
 
 FROM chef AS builder
-ARG OCG_COMMIT_SHA
-ENV OCG_COMMIT_SHA=$OCG_COMMIT_SHA
 ENV CARGO_HTTP_MULTIPLEXING=false
 ENV CARGO_HTTP_TIMEOUT=120
 ENV CARGO_NET_RETRY=10
@@ -30,13 +28,17 @@ COPY crates crates
 COPY ocg-redirector/Cargo.* ocg-redirector/
 COPY docs docs
 COPY ocg-server ocg-server
+ARG OCG_COMMIT_SHA
+ENV OCG_COMMIT_SHA=$OCG_COMMIT_SHA
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
-    cargo build --locked --release -p ocg-server
+    cargo build --locked --release -p ocg-server \
+    && mv target/release/ocg-server /usr/local/bin/ocg-server \
+    && rm -rf target
 
 # Final stage
 FROM alpine:3.23.5
 RUN apk --no-cache add ca-certificates postgresql17-client && addgroup -S ocg && adduser -S ocg -G ocg
 USER ocg
 WORKDIR /home/ocg
-COPY --from=builder /ocg/target/release/ocg-server /usr/local/bin
+COPY --from=builder /usr/local/bin/ocg-server /usr/local/bin
