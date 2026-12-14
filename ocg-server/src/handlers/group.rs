@@ -690,6 +690,7 @@ async fn enqueue_mock_interview_match_notifications(
     for (recipient, template_data) in notifications {
         let notification = NewNotification {
             attachments: vec![],
+            group_ids: vec![],
             kind: NotificationKind::MockInterviewMatched,
             recipients: vec![recipient],
             template_data: match serde_json::to_value(&template_data) {
@@ -823,6 +824,7 @@ pub(crate) async fn join_group(
             };
             let notification = NewNotification {
                 attachments: vec![],
+                group_ids: vec![],
                 kind: NotificationKind::GroupWelcome,
                 recipients: vec![user.user_id],
                 template_data: Some(serde_json::to_value(&template_data)?),

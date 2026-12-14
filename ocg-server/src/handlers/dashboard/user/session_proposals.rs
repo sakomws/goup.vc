@@ -244,6 +244,7 @@ async fn send_co_speaker_invitation_notification(
     // Enqueue invitation notification
     let notification = NewNotification {
         attachments: vec![],
+        group_ids: vec![],
         kind: NotificationKind::SessionProposalCoSpeakerInvitation,
         recipients: vec![co_speaker_user_id],
         template_data: Some(to_value(&template_data)?),

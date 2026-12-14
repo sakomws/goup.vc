@@ -151,6 +151,7 @@ pub(crate) async fn send_group_custom_notification(
     };
     let new_notification = NewNotification {
         attachments: vec![],
+        group_ids: vec![group_id],
         kind: NotificationKind::GroupCustom,
         recipients,
         template_data: Some(serde_json::to_value(&template_data)?),

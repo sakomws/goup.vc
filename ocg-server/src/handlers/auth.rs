@@ -1088,6 +1088,7 @@ async fn try_enqueue_site_onboarding_notification(
     };
     let notification = NewNotification {
         attachments: vec![],
+        group_ids: vec![],
         kind: NotificationKind::SiteOnboarding,
         recipients: vec![user.user_id],
         template_data: Some(serde_json::to_value(&template_data)?),

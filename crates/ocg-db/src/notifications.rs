@@ -282,7 +282,8 @@ where
                 $1::text,
                 $2::jsonb,
                 $3::jsonb,
-                $4::uuid[]
+                $4::uuid[],
+                $5::uuid[]
             );
             ",
             &[
@@ -290,6 +291,7 @@ where
                 &notification.template_data,
                 &attachments,
                 &notification.recipients,
+                &notification.group_ids,
             ],
         )
         .await?;
