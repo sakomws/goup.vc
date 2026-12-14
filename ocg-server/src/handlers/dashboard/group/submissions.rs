@@ -206,6 +206,7 @@ pub(crate) async fn update(
             };
             let notification = NewNotification {
                 attachments: vec![],
+                group_ids: vec![],
                 kind: NotificationKind::CfsSubmissionUpdated,
                 recipients: vec![notification_data.user_id],
                 template_data: Some(serde_json::to_value(&template_data)?),
@@ -372,6 +373,7 @@ pub(crate) async fn send_email(
     };
     let notification = NewNotification {
         attachments: vec![],
+        group_ids: vec![group_id],
         kind: NotificationKind::EventCustom,
         recipients,
         template_data: Some(serde_json::to_value(&template_data)?),

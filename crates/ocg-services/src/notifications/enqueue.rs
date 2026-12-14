@@ -171,6 +171,7 @@ pub async fn enqueue_event_published_notifications(
     if has_members {
         let notification = build_event_published_notification(
             &event_summary,
+            vec![group_id],
             recipients,
             server_cfg,
             &site_settings,
@@ -309,6 +310,7 @@ pub async fn enqueue_event_series_canceled_notifications(
         };
         let notification = NewNotification {
             attachments: vec![],
+            group_ids: vec![],
             kind: NotificationKind::EventSeriesCanceled,
             recipients: group.recipients,
             template_data: Some(serde_json::to_value(&template_data)?),
@@ -393,6 +395,7 @@ pub async fn enqueue_event_series_published_notifications(
         };
         let notification = NewNotification {
             attachments: vec![],
+            group_ids: vec![group_id],
             kind: NotificationKind::EventSeriesPublished,
             recipients: group.recipients,
             template_data: Some(serde_json::to_value(&template_data)?),
@@ -414,6 +417,7 @@ pub async fn enqueue_event_series_published_notifications(
         };
         let notification = NewNotification {
             attachments: vec![],
+            group_ids: vec![],
             kind: NotificationKind::SpeakerSeriesWelcome,
             recipients: group.recipients,
             template_data: Some(serde_json::to_value(&template_data)?),

@@ -78,6 +78,7 @@ pub(crate) async fn enqueue_intentional_dating_intro_notifications(
             };
             let notification = NewNotification {
                 attachments: vec![],
+                group_ids: vec![],
                 kind: NotificationKind::IntentionalDatingIntroduction,
                 recipients: vec![recipient.user_id],
                 template_data: Some(serde_json::to_value(&template_data)?),

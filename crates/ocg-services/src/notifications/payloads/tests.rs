@@ -106,7 +106,6 @@ fn test_build_event_calendar_notifications_return_expected_payload() {
     .expect("notification to be built");
     let published = build_event_published_notification(
         &event,
-        None,
         vec![owner_group_id, cohost_group_id],
         vec![recipient_user_id],
         &server_cfg,

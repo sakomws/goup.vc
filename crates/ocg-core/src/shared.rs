@@ -375,6 +375,8 @@ pub struct Attachment {
 pub struct NewNotification {
     /// Files to include in the notification email.
     pub attachments: Vec<Attachment>,
+    /// Groups named by the notification, used for group-level preferences.
+    pub group_ids: Vec<Uuid>,
     /// The type of notification to send.
     pub kind: NotificationKind,
     /// The user IDs to notify.

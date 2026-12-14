@@ -46,6 +46,7 @@ pub fn build_inbox_message_received_notification(
 
     Ok(NewNotification {
         attachments: vec![],
+        group_ids: vec![],
         kind: NotificationKind::InboxMessageReceived,
         recipients,
         template_data: Some(serde_json::to_value(&template_data)?),
@@ -76,6 +77,7 @@ pub fn build_inbox_reply_received_notification(
 
     Ok(NewNotification {
         attachments: vec![],
+        group_ids: vec![],
         kind: NotificationKind::InboxReplyReceived,
         recipients: vec![user.user_id],
         template_data: Some(serde_json::to_value(&template_data)?),
@@ -103,6 +105,7 @@ pub fn build_event_cohost_invitation_notification(
 
     Ok(NewNotification {
         attachments: vec![],
+        group_ids: vec![],
         kind: NotificationKind::EventCohostInvitation,
         recipients,
         template_data: Some(serde_json::to_value(&template_data)?),
@@ -126,6 +129,7 @@ pub fn build_event_attendance_canceled_notification(
 
     Ok(NewNotification {
         attachments: vec![],
+        group_ids: vec![],
         kind: NotificationKind::EventAttendanceCanceled,
         recipients: vec![recipient_user_id],
         template_data: Some(serde_json::to_value(&template_data)?),
@@ -148,6 +152,7 @@ pub fn build_event_canceled_notification(
 
     Ok(NewNotification {
         attachments: vec![build_event_calendar_attachment(base_url, event)],
+        group_ids: vec![],
         kind: NotificationKind::EventCanceled,
         recipients,
         template_data: Some(serde_json::to_value(&template_data)?),
@@ -176,6 +181,7 @@ pub fn build_event_invitation_notification(
 
     Ok(NewNotification {
         attachments: vec![],
+        group_ids: vec![],
         kind: NotificationKind::EventInvitation,
         recipients: vec![recipient_user_id],
         template_data: Some(serde_json::to_value(&template_data)?),
@@ -185,6 +191,7 @@ pub fn build_event_invitation_notification(
 /// Builds an event publication notification.
 pub fn build_event_published_notification(
     event: &EventSummary,
+    group_ids: Vec<Uuid>,
     recipients: Vec<Uuid>,
     server_cfg: &HttpServerConfig,
     site_settings: &SiteSettings,
@@ -198,6 +205,7 @@ pub fn build_event_published_notification(
 
     Ok(NewNotification {
         attachments: vec![build_event_calendar_attachment(base_url, event)],
+        group_ids,
         kind: NotificationKind::EventPublished,
         recipients,
         template_data: Some(serde_json::to_value(&template_data)?),
@@ -233,6 +241,7 @@ pub fn build_event_refund_approved_notification(
 
     Ok(NewNotification {
         attachments: vec![],
+        group_ids: vec![],
         kind: NotificationKind::EventRefundApproved,
         recipients: vec![recipient_user_id],
         template_data: Some(template_data),
@@ -255,6 +264,7 @@ pub fn build_event_refund_rejected_notification(
 
     Ok(NewNotification {
         attachments: vec![],
+        group_ids: vec![],
         kind: NotificationKind::EventRefundRejected,
         recipients: vec![recipient_user_id],
         template_data: Some(serde_json::to_value(&template_data)?),
@@ -277,6 +287,7 @@ pub fn build_event_rescheduled_notification(
 
     Ok(NewNotification {
         attachments: vec![build_event_calendar_attachment(base_url, event)],
+        group_ids: vec![],
         kind: NotificationKind::EventRescheduled,
         recipients,
         template_data: Some(serde_json::to_value(&template_data)?),
@@ -299,6 +310,7 @@ pub fn build_event_waitlist_joined_notification(
 
     Ok(NewNotification {
         attachments: vec![],
+        group_ids: vec![],
         kind: NotificationKind::EventWaitlistJoined,
         recipients: vec![recipient_user_id],
         template_data: Some(serde_json::to_value(&template_data)?),
@@ -321,6 +333,7 @@ pub fn build_event_waitlist_left_notification(
 
     Ok(NewNotification {
         attachments: vec![],
+        group_ids: vec![],
         kind: NotificationKind::EventWaitlistLeft,
         recipients: vec![recipient_user_id],
         template_data: Some(serde_json::to_value(&template_data)?),
@@ -351,6 +364,7 @@ pub fn build_event_waitlist_promoted_notification(
 
     Ok(NewNotification {
         attachments,
+        group_ids: vec![],
         kind: NotificationKind::EventWaitlistPromoted,
         recipients,
         template_data: Some(serde_json::to_value(&template_data)?),
@@ -377,6 +391,7 @@ pub fn build_event_welcome_notification(
 
     Ok(NewNotification {
         attachments: vec![build_event_calendar_attachment(base_url, event)],
+        group_ids: vec![],
         kind: NotificationKind::EventWelcome,
         recipients: vec![recipient_user_id],
         template_data: Some(serde_json::to_value(&template_data)?),
@@ -399,6 +414,7 @@ pub fn build_speaker_welcome_notification(
 
     Ok(NewNotification {
         attachments: vec![build_event_calendar_attachment(base_url, event)],
+        group_ids: vec![],
         kind: NotificationKind::SpeakerWelcome,
         recipients,
         template_data: Some(serde_json::to_value(&template_data)?),
@@ -520,8 +536,9 @@ mod tests {
     fn test_build_event_calendar_notifications_return_expected_payload() {
         // Setup identifiers and data structures
         let event_id = Uuid::new_v4();
+        let group_id = Uuid::new_v4();
         let recipient_user_id = Uuid::new_v4();
-        let event = sample_event_summary(event_id, Uuid::new_v4());
+        let event = sample_event_summary(event_id, group_id);
         let site_settings = sample_site_settings();
         let server_cfg = sample_server_cfg();
 
@@ -535,6 +552,7 @@ mod tests {
         .expect("notification to be built");
         let published = build_event_published_notification(
             &event,
+            vec![group_id],
             vec![recipient_user_id],
             &server_cfg,
             &site_settings,
@@ -556,6 +574,7 @@ mod tests {
         .expect("notification to be built");
 
         // Check notifications match expectations
+        assert_eq!(published.group_ids, vec![group_id]);
         assert_eq!(canceled.attachments.len(), 1);
         assert!(matches!(canceled.kind, NotificationKind::EventCanceled));
         let canceled_template: EventCanceled =

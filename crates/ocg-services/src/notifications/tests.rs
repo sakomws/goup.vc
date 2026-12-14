@@ -23,6 +23,7 @@ async fn test_notifications_manager_enqueue() {
     let expected_recipients = vec![recipient];
     let notification = NewNotification {
         attachments: vec![],
+        group_ids: vec![],
         kind: NotificationKind::EmailVerification,
         recipients: expected_recipients.clone(),
         template_data: Some(sample_email_verification_template_data()),

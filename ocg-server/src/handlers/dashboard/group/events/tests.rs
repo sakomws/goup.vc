@@ -2047,6 +2047,7 @@ async fn test_publish_success() {
         .times(1)
         .withf(move |notification| {
             matches!(notification.kind, NotificationKind::EventPublished)
+                && notification.group_ids == vec![group_id]
                 && notification.recipients == expected_member_recipients
                 && notification.template_data.as_ref().is_some_and(|value| {
                     from_value::<EventPublished>(value.clone()).is_ok_and(|template| {
@@ -2060,6 +2061,7 @@ async fn test_publish_success() {
         .times(1)
         .withf(move |notification| {
             matches!(notification.kind, NotificationKind::SpeakerWelcome)
+                && notification.group_ids.is_empty()
                 && notification.recipients == vec![speaker_id]
                 && notification.template_data.as_ref().is_some_and(|value| {
                     from_value::<SpeakerWelcome>(value.clone()).is_ok_and(|template| {
