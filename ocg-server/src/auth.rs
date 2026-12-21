@@ -199,12 +199,13 @@ impl AuthnBackend {
         let Some(oidc_provider) = self.oidc_providers.get(&creds.provider) else {
             bail!("oidc provider not found")
         };
-        let token_result = oidc_provider
+        let mut token_request = oidc_provider
             .client
-            .exchange_code(oidc::AuthorizationCode::new(creds.code))?
-            .set_pkce_verifier(creds.pkce_verifier)
-            .request_async(&self.http_client)
-            .await;
+            .exchange_code(oidc::AuthorizationCode::new(creds.code))?;
+        if let Some(pkce_verifier) = creds.pkce_verifier {
+            token_request = token_request.set_pkce_verifier(pkce_verifier);
+        }
+        let token_result = token_request.request_async(&self.http_client).await;
 
         if let (OidcProvider::LinkedIn, Err(RequestTokenError::Parse(parse_err, body))) =
             (&creds.provider, &token_result)
@@ -546,7 +547,8 @@ pub(crate) struct OidcCredentials {
     /// Nonce used for ID token verification.
     pub nonce: oidc::Nonce,
     /// PKCE verifier paired with the authorization request.
-    pub pkce_verifier: oidc::PkceCodeVerifier,
+    /// LinkedIn's confidential flow must omit this.
+    pub pkce_verifier: Option<oidc::PkceCodeVerifier>,
     /// The `Oidc` provider to use.
     pub provider: OidcProvider,
 }

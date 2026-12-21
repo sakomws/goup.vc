@@ -1702,15 +1702,12 @@ async fn test_oidc_redirect_success() {
         .split_once('?')
         .expect("redirect url to contain query string");
 
-    // Check response includes S256 PKCE and provider-bound server-side state.
+    // Check the redirect keeps state and nonce and omits LinkedIn-rejected PKCE.
     let csrf_state: Option<String> = session.get(OAUTH2_CSRF_STATE_KEY).await.unwrap();
     let flow_provider: Option<String> = session.get(OAUTH2_FLOW_PROVIDER_KEY).await.unwrap();
     let pkce_verifier: Option<String> = session.get(OAUTH2_PKCE_VERIFIER_KEY).await.unwrap();
     let nonce: Option<String> = session.get(OIDC_NONCE_KEY).await.unwrap();
     let next_url: Option<Option<String>> = session.get(NEXT_URL_KEY).await.unwrap();
-    let expected_challenge = PkceCodeChallenge::from_code_verifier_sha256(&PkceCodeVerifier::new(
-        pkce_verifier.expect("PKCE verifier should be stored"),
-    ));
     assert_eq!(parts.status, StatusCode::SEE_OTHER);
     assert_eq!(base_url, "https://issuer.example/authorize");
     assert_eq!(
@@ -1728,12 +1725,10 @@ async fn test_oidc_redirect_success() {
             .as_deref(),
     );
     assert_eq!(flow_provider.as_deref(), Some("oidc:linkedin"));
-    assert!(query.split('&').any(|pair| pair == "code_challenge_method=S256"));
-    assert!(
-        query.split('&').any(|pair| {
-            pair.strip_prefix("code_challenge=") == Some(expected_challenge.as_str())
-        })
-    );
+    assert_eq!(pkce_verifier, None);
+    assert!(query.split('&').all(|pair| {
+        !pair.starts_with("code_challenge=") && pair != "code_challenge_method=S256"
+    }));
     assert!(query.split('&').any(|pair| pair == "prompt=select_account"));
     assert_eq!(next_url, Some(Some("/dashboard".to_string())));
     assert!(bytes.is_empty());
@@ -5279,7 +5274,7 @@ impl CallbackAuth for MockCallbackAuth {
         &mut self,
         _code: String,
         _nonce: oidc::Nonce,
-        _pkce_verifier: oidc::PkceCodeVerifier,
+        _pkce_verifier: Option<oidc::PkceCodeVerifier>,
         _provider: OidcProvider,
     ) -> Result<Option<auth::User>, String> {
         self.oidc_result
