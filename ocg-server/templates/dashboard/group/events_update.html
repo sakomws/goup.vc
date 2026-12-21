@@ -868,6 +868,9 @@
               {% if meetings_enabled %}
                 <online-event-details id="online-event-details" kind="{{ event.kind }}"
                 {% if event.is_past() %}event-past{% endif %}
+                {% if !event.published %}event-unpublished{% endif %}
+                {% if event.has_started() %}meeting-started{% endif %}
+                retry-url="/dashboard/group/events/{{ event.event_id }}/meeting/retry"
 
                 {% if let Some(meeting_join_url) = &event.meeting_join_url %}
                   meeting-join-url="{{ meeting_join_url }}"
@@ -1093,8 +1096,9 @@
       <form id="sessions-form">
         <div class="pb-12">
           <div class="mt-10">
-            <sessions-section sessions="{{ event.sessions|json }}" session-kinds="{{ session_kinds|json }}" approved-submissions="{{ approved_submissions|json }}" timezone="{{ event.timezone }}" meeting-max-participants="{{ meetings_max_participants|json }}" description-max-length="{{ crate::validation::MAX_LEN_DESCRIPTION }}" session-name-max-length="{{ crate::validation::MAX_LEN_ENTITY_NAME }}" location-max-length="{{ crate::validation::MAX_LEN_S }}" event-starts-at="{{ event.starts_at|display_some_datetime_tz(DATE_FORMAT, event.timezone.clone() ) }}" event-ends-at="{{ event.ends_at|display_some_datetime_tz(DATE_FORMAT, event.timezone.clone() ) }}"
+            <sessions-section event-id="{{ event.event_id }}" sessions="{{ event.sessions|json }}" session-kinds="{{ session_kinds|json }}" approved-submissions="{{ approved_submissions|json }}" timezone="{{ event.timezone }}" meeting-max-participants="{{ meetings_max_participants|json }}" description-max-length="{{ crate::validation::MAX_LEN_DESCRIPTION }}" session-name-max-length="{{ crate::validation::MAX_LEN_ENTITY_NAME }}" location-max-length="{{ crate::validation::MAX_LEN_S }}" event-starts-at="{{ event.starts_at|display_some_datetime_tz(DATE_FORMAT, event.timezone.clone() ) }}" event-ends-at="{{ event.ends_at|display_some_datetime_tz(DATE_FORMAT, event.timezone.clone() ) }}"
             {% if event.is_past() %}event-past{% endif %}
+            {% if !event.published %}event-unpublished{% endif %}
 
             {% if meetings_enabled %}meetings-enabled{% endif %}
             ></sessions-section>
