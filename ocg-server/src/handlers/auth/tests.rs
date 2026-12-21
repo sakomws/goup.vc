@@ -14,7 +14,10 @@ use axum::{
     routing::get,
 };
 use axum_login::tower_sessions::session;
-use oauth2::{AuthUrl, ClientId, ClientSecret, RedirectUrl, TokenUrl, basic::BasicClient};
+use oauth2::{
+    AuthUrl, ClientId, ClientSecret, PkceCodeChallenge, PkceCodeVerifier, RedirectUrl, TokenUrl,
+    basic::BasicClient,
+};
 use openidconnect as oidc;
 use serde_json::json;
 use tower::ServiceExt;
@@ -684,6 +687,60 @@ async fn test_oauth2_callback_missing_state() {
 }
 
 #[tokio::test]
+async fn test_oauth2_callback_rejects_provider_mismatch_and_consumes_flow() {
+    let session = Session::new(None, Arc::new(MemoryStore::default()), None);
+    session
+        .insert(OAUTH2_CSRF_STATE_KEY, "state-in-session")
+        .await
+        .unwrap();
+    session
+        .insert(OAUTH2_FLOW_PROVIDER_KEY, "oidc:linkedin")
+        .await
+        .unwrap();
+    session
+        .insert(OAUTH2_PKCE_VERIFIER_KEY, "verifier-in-session")
+        .await
+        .unwrap();
+    session.insert(OIDC_NONCE_KEY, "nonce-in-session").await.unwrap();
+    let db: DynDB = Arc::new(MockDB::new());
+    let mut auth = MockCallbackAuth {
+        login_called: false,
+        login_result: None,
+        oidc_result: None,
+        oauth2_result: None,
+    };
+
+    let redirect = oauth2_callback_with_auth(
+        &mut auth,
+        session.clone(),
+        &db,
+        &sample_notifications_manager(),
+        &sample_tracking_server_cfg(),
+        OAuth2Provider::GitHub,
+        "code".to_string(),
+        oauth2::CsrfToken::new("state-in-session".to_string()),
+        |_| {},
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(redirect.into_response().status(), StatusCode::SEE_OTHER);
+    assert_eq!(
+        session.get::<String>(OAUTH2_CSRF_STATE_KEY).await.unwrap(),
+        None
+    );
+    assert_eq!(
+        session.get::<String>(OAUTH2_FLOW_PROVIDER_KEY).await.unwrap(),
+        None
+    );
+    assert_eq!(
+        session.get::<String>(OAUTH2_PKCE_VERIFIER_KEY).await.unwrap(),
+        None
+    );
+    assert_eq!(session.get::<String>(OIDC_NONCE_KEY).await.unwrap(), None);
+}
+
+#[tokio::test]
 async fn test_oauth2_callback_state_mismatch() {
     // Setup identifiers and data structures
     let session_id = session::Id::default();
@@ -756,6 +813,14 @@ async fn test_oauth2_callback_authorization_error() {
         .await
         .unwrap();
     session
+        .insert(OAUTH2_FLOW_PROVIDER_KEY, "oauth2:github")
+        .await
+        .unwrap();
+    session
+        .insert(OAUTH2_PKCE_VERIFIER_KEY, "verifier-in-session")
+        .await
+        .unwrap();
+    session
         .insert(NEXT_URL_KEY, Some("/dashboard".to_string()))
         .await
         .unwrap();
@@ -804,7 +869,7 @@ async fn test_oauth2_callback_authorization_error() {
     );
     assert_eq!(
         *error_message.lock().unwrap(),
-        Some("OAuth2 authorization failed: oauth2 auth error".to_string()),
+        Some("OAuth2 authorization failed".to_string()),
     );
     assert!(!callback_auth.login_called);
     assert_eq!(selected_alliance_id, None);
@@ -825,6 +890,14 @@ async fn test_oauth2_callback_success() {
     let session = Session::new(None, store, None);
     session
         .insert(OAUTH2_CSRF_STATE_KEY, "state-in-session")
+        .await
+        .unwrap();
+    session
+        .insert(OAUTH2_FLOW_PROVIDER_KEY, "oauth2:github")
+        .await
+        .unwrap();
+    session
+        .insert(OAUTH2_PKCE_VERIFIER_KEY, "verifier-in-session")
         .await
         .unwrap();
     session
@@ -926,6 +999,13 @@ async fn test_oauth2_callback_returns_error_when_provider_is_not_configured() {
         .insert(OAUTH2_CSRF_STATE_KEY.to_string(), json!("state-in-session"));
     session_record
         .data
+        .insert(OAUTH2_FLOW_PROVIDER_KEY.to_string(), json!("oauth2:github"));
+    session_record.data.insert(
+        OAUTH2_PKCE_VERIFIER_KEY.to_string(),
+        json!("verifier-in-session"),
+    );
+    session_record
+        .data
         .insert(NEXT_URL_KEY.to_string(), json!("/dashboard"));
 
     // Setup database mock
@@ -936,12 +1016,7 @@ async fn test_oauth2_callback_returns_error_when_provider_is_not_configured() {
         .returning(move |_| Ok(Some(session_record.clone())));
     db.expect_update_session()
         .times(1)
-        .withf(move |record| {
-            message_matches(
-                record,
-                "OAuth2 authorization failed: oauth2 provider not found",
-            )
-        })
+        .withf(move |record| message_matches(record, OAUTH2_AUTHORIZATION_FAILED))
         .returning(|_| Ok(()));
 
     // Setup notifications manager mock
@@ -1000,10 +1075,15 @@ async fn test_oauth2_redirect_success() {
     };
 
     // Execute handler
-    let response = oauth2_redirect(session.clone(), OAuth2(Arc::new(provider)), query)
-        .await
-        .expect("oauth2 redirect should succeed")
-        .into_response();
+    let response = oauth2_redirect(
+        session.clone(),
+        OAuth2(Arc::new(provider)),
+        Path(OAuth2Provider::GitHub),
+        query,
+    )
+    .await
+    .expect("oauth2 redirect should succeed")
+    .into_response();
     let (parts, body) = response.into_parts();
     let bytes = to_bytes(body, usize::MAX).await.unwrap();
     let location = parts.headers.get(LOCATION).unwrap().to_str().unwrap();
@@ -1011,9 +1091,14 @@ async fn test_oauth2_redirect_success() {
         .split_once('?')
         .expect("redirect url to contain query string");
 
-    // Check response matches expectations
+    // Check response includes S256 PKCE and provider-bound server-side state.
     let csrf_state: Option<String> = session.get(OAUTH2_CSRF_STATE_KEY).await.unwrap();
+    let flow_provider: Option<String> = session.get(OAUTH2_FLOW_PROVIDER_KEY).await.unwrap();
+    let pkce_verifier: Option<String> = session.get(OAUTH2_PKCE_VERIFIER_KEY).await.unwrap();
     let next_url: Option<Option<String>> = session.get(NEXT_URL_KEY).await.unwrap();
+    let expected_challenge = PkceCodeChallenge::from_code_verifier_sha256(&PkceCodeVerifier::new(
+        pkce_verifier.expect("PKCE verifier should be stored"),
+    ));
     assert_eq!(parts.status, StatusCode::SEE_OTHER);
     assert_eq!(base_url, "https://oauth.example/authorize");
     assert_eq!(
@@ -1022,6 +1107,13 @@ async fn test_oauth2_redirect_success() {
             .split('&')
             .find_map(|pair| pair.strip_prefix("state=").map(String::from))
             .as_deref(),
+    );
+    assert_eq!(flow_provider.as_deref(), Some("oauth2:github"));
+    assert!(query.split('&').any(|pair| pair == "code_challenge_method=S256"));
+    assert!(
+        query.split('&').any(|pair| {
+            pair.strip_prefix("code_challenge=") == Some(expected_challenge.as_str())
+        })
     );
     assert_eq!(next_url, Some(Some("/dashboard".to_string())));
     assert!(bytes.is_empty());
@@ -1129,6 +1221,60 @@ async fn test_oidc_callback_missing_state() {
 }
 
 #[tokio::test]
+async fn test_oidc_callback_rejects_provider_mismatch_and_consumes_flow() {
+    let session = Session::new(None, Arc::new(MemoryStore::default()), None);
+    session
+        .insert(OAUTH2_CSRF_STATE_KEY, "state-in-session")
+        .await
+        .unwrap();
+    session
+        .insert(OAUTH2_FLOW_PROVIDER_KEY, "oauth2:github")
+        .await
+        .unwrap();
+    session
+        .insert(OAUTH2_PKCE_VERIFIER_KEY, "verifier-in-session")
+        .await
+        .unwrap();
+    session.insert(OIDC_NONCE_KEY, "nonce-in-session").await.unwrap();
+    let db: DynDB = Arc::new(MockDB::new());
+    let mut auth = MockCallbackAuth {
+        login_called: false,
+        login_result: None,
+        oidc_result: None,
+        oauth2_result: None,
+    };
+
+    let redirect = oidc_callback_with_auth(
+        &mut auth,
+        session.clone(),
+        &db,
+        &sample_notifications_manager(),
+        &sample_tracking_server_cfg(),
+        OidcProvider::LinkedIn,
+        "code".to_string(),
+        oauth2::CsrfToken::new("state-in-session".to_string()),
+        |_| {},
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(redirect.into_response().status(), StatusCode::SEE_OTHER);
+    assert_eq!(
+        session.get::<String>(OAUTH2_CSRF_STATE_KEY).await.unwrap(),
+        None
+    );
+    assert_eq!(
+        session.get::<String>(OAUTH2_FLOW_PROVIDER_KEY).await.unwrap(),
+        None
+    );
+    assert_eq!(
+        session.get::<String>(OAUTH2_PKCE_VERIFIER_KEY).await.unwrap(),
+        None
+    );
+    assert_eq!(session.get::<String>(OIDC_NONCE_KEY).await.unwrap(), None);
+}
+
+#[tokio::test]
 async fn test_oidc_callback_state_mismatch() {
     // Setup identifiers and data structures
     let session_id = session::Id::default();
@@ -1192,6 +1338,14 @@ async fn test_oidc_callback_authorization_error() {
         .insert(OAUTH2_CSRF_STATE_KEY, "state-in-session")
         .await
         .unwrap();
+    session
+        .insert(OAUTH2_FLOW_PROVIDER_KEY, "oidc:linkedin")
+        .await
+        .unwrap();
+    session
+        .insert(OAUTH2_PKCE_VERIFIER_KEY, "verifier-in-session")
+        .await
+        .unwrap();
     session.insert(OIDC_NONCE_KEY, "nonce-in-session").await.unwrap();
     session
         .insert(NEXT_URL_KEY, Some("/dashboard".to_string()))
@@ -1243,7 +1397,7 @@ async fn test_oidc_callback_authorization_error() {
     );
     assert_eq!(
         *error_message.lock().unwrap(),
-        Some("OpenID Connect authorization failed: oidc auth error".to_string()),
+        Some("OpenID Connect authorization failed".to_string()),
     );
     assert!(!callback_auth.login_called);
     assert_eq!(auth_provider, None);
@@ -1265,6 +1419,14 @@ async fn test_oidc_callback_success() {
     let session = Session::new(None, store, None);
     session
         .insert(OAUTH2_CSRF_STATE_KEY, "state-in-session")
+        .await
+        .unwrap();
+    session
+        .insert(OAUTH2_FLOW_PROVIDER_KEY, "oidc:linkedin")
+        .await
+        .unwrap();
+    session
+        .insert(OAUTH2_PKCE_VERIFIER_KEY, "verifier-in-session")
         .await
         .unwrap();
     session.insert(OIDC_NONCE_KEY, "nonce-in-session").await.unwrap();
@@ -1336,6 +1498,14 @@ async fn test_oidc_callback_enqueues_onboarding_for_new_external_user() {
     let session = Session::new(None, store, None);
     session
         .insert(OAUTH2_CSRF_STATE_KEY, "state-in-session")
+        .await
+        .unwrap();
+    session
+        .insert(OAUTH2_FLOW_PROVIDER_KEY, "oidc:linkedin")
+        .await
+        .unwrap();
+    session
+        .insert(OAUTH2_PKCE_VERIFIER_KEY, "verifier-in-session")
         .await
         .unwrap();
     session.insert(OIDC_NONCE_KEY, "nonce-in-session").await.unwrap();
@@ -1422,6 +1592,13 @@ async fn test_oidc_callback_returns_error_when_provider_is_not_configured() {
         .insert(OAUTH2_CSRF_STATE_KEY.to_string(), json!("state-in-session"));
     session_record
         .data
+        .insert(OAUTH2_FLOW_PROVIDER_KEY.to_string(), json!("oidc:linkedin"));
+    session_record.data.insert(
+        OAUTH2_PKCE_VERIFIER_KEY.to_string(),
+        json!("verifier-in-session"),
+    );
+    session_record
+        .data
         .insert(OIDC_NONCE_KEY.to_string(), json!("nonce-in-session"));
     session_record
         .data
@@ -1435,12 +1612,7 @@ async fn test_oidc_callback_returns_error_when_provider_is_not_configured() {
         .returning(move |_| Ok(Some(session_record.clone())));
     db.expect_update_session()
         .times(1)
-        .withf(move |record| {
-            message_matches(
-                record,
-                "OpenID Connect authorization failed: oidc provider not found",
-            )
-        })
+        .withf(move |record| message_matches(record, OIDC_AUTHORIZATION_FAILED))
         .returning(|_| Ok(()));
 
     // Setup notifications manager mock
@@ -1530,10 +1702,15 @@ async fn test_oidc_redirect_success() {
         .split_once('?')
         .expect("redirect url to contain query string");
 
-    // Check response matches expectations
+    // Check response includes S256 PKCE and provider-bound server-side state.
     let csrf_state: Option<String> = session.get(OAUTH2_CSRF_STATE_KEY).await.unwrap();
+    let flow_provider: Option<String> = session.get(OAUTH2_FLOW_PROVIDER_KEY).await.unwrap();
+    let pkce_verifier: Option<String> = session.get(OAUTH2_PKCE_VERIFIER_KEY).await.unwrap();
     let nonce: Option<String> = session.get(OIDC_NONCE_KEY).await.unwrap();
     let next_url: Option<Option<String>> = session.get(NEXT_URL_KEY).await.unwrap();
+    let expected_challenge = PkceCodeChallenge::from_code_verifier_sha256(&PkceCodeVerifier::new(
+        pkce_verifier.expect("PKCE verifier should be stored"),
+    ));
     assert_eq!(parts.status, StatusCode::SEE_OTHER);
     assert_eq!(base_url, "https://issuer.example/authorize");
     assert_eq!(
@@ -1549,6 +1726,13 @@ async fn test_oidc_redirect_success() {
             .split('&')
             .find_map(|pair| pair.strip_prefix("nonce=").map(String::from))
             .as_deref(),
+    );
+    assert_eq!(flow_provider.as_deref(), Some("oidc:linkedin"));
+    assert!(query.split('&').any(|pair| pair == "code_challenge_method=S256"));
+    assert!(
+        query.split('&').any(|pair| {
+            pair.strip_prefix("code_challenge=") == Some(expected_challenge.as_str())
+        })
     );
     assert!(query.split('&').any(|pair| pair == "prompt=select_account"));
     assert_eq!(next_url, Some(Some("/dashboard".to_string())));
@@ -5049,6 +5233,26 @@ async fn test_user_has_selected_group_permission_forbidden_when_not_logged_in() 
     assert!(bytes.is_empty());
 }
 
+#[test]
+fn callback_error_messages_sanitize_backend_details() {
+    assert_eq!(
+        oauth2_authorization_error_message("database error: password=secret"),
+        OAUTH2_AUTHORIZATION_FAILED
+    );
+    assert_eq!(
+        oidc_authorization_error_message("token response contained client_secret"),
+        OIDC_AUTHORIZATION_FAILED
+    );
+    assert_eq!(
+        oauth2_authorization_error_message(auth::EXTERNAL_AUTH_EMAIL_NOT_VERIFIED_ERROR),
+        OAUTH2_UNVERIFIED_EMAIL_MESSAGE
+    );
+    assert_eq!(
+        oidc_authorization_error_message(auth::EXTERNAL_AUTH_OIDC_EMAIL_NOT_VERIFIED_ERROR),
+        OIDC_UNVERIFIED_EMAIL_MESSAGE
+    );
+}
+
 // Helpers.
 
 struct MockCallbackAuth {
@@ -5063,6 +5267,7 @@ impl CallbackAuth for MockCallbackAuth {
     async fn authenticate_oauth2(
         &mut self,
         _code: String,
+        _pkce_verifier: oauth2::PkceCodeVerifier,
         _provider: OAuth2Provider,
     ) -> Result<Option<auth::User>, String> {
         self.oauth2_result
@@ -5074,6 +5279,7 @@ impl CallbackAuth for MockCallbackAuth {
         &mut self,
         _code: String,
         _nonce: oidc::Nonce,
+        _pkce_verifier: oidc::PkceCodeVerifier,
         _provider: OidcProvider,
     ) -> Result<Option<auth::User>, String> {
         self.oidc_result

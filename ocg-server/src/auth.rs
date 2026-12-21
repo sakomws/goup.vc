@@ -28,6 +28,18 @@ use crate::{
 #[cfg(test)]
 mod tests;
 
+/// Dummy Argon2id PHC hash matching `password_auth::generate_hash` defaults,
+/// used to equalize password verification timing for unknown or SSO-only users.
+const DUMMY_PASSWORD_HASH: &str = "$argon2id$v=19$m=19456,t=2,p=1$o02vab7VgqfMUwFVdDlvvA$K8RgsDa/dQ63MzIDNFFnJcmWGWDyrIHdUKwhYJiRLOI";
+
+/// Error raised when an external-auth account has no verified primary email.
+pub(crate) const EXTERNAL_AUTH_EMAIL_NOT_VERIFIED_ERROR: &str =
+    "external auth primary email is not verified";
+
+/// Error raised when an OIDC account has no verified email.
+pub(crate) const EXTERNAL_AUTH_OIDC_EMAIL_NOT_VERIFIED_ERROR: &str =
+    "external auth oidc email is not verified";
+
 /// Type alias for the authentication layer used in the router.
 pub(crate) type AuthLayer = AuthManagerLayer<AuthnBackend, SessionStore>;
 
@@ -165,6 +177,7 @@ impl AuthnBackend {
         let access_token = oauth2_provider
             .client
             .exchange_code(oauth2::AuthorizationCode::new(creds.code))
+            .set_pkce_verifier(creds.pkce_verifier)
             .request_async(&self.http_client)
             .await?
             .access_token()
@@ -189,6 +202,7 @@ impl AuthnBackend {
         let token_result = oidc_provider
             .client
             .exchange_code(oidc::AuthorizationCode::new(creds.code))?
+            .set_pkce_verifier(creds.pkce_verifier)
             .request_async(&self.http_client)
             .await;
 
@@ -238,24 +252,20 @@ impl AuthnBackend {
         // Get user from database
         let user = self.db.get_user_by_username(&creds.username).await?;
 
-        // Check if the credentials are valid, returning the user if they are
-        if let Some(mut user) = user {
-            // Check if the user's password is set
-            let Some(password_hash) = user.password.clone() else {
-                return Ok(None);
-            };
-
-            // Verify the password
-            if tokio::task::spawn_blocking(move || verify_password(creds.password, &password_hash))
+        // Always perform one Argon2id verification. Missing users and SSO-only
+        // users use a fixed dummy hash to avoid a fast invalid-login path.
+        let (user, password_hash) = match user
+            .and_then(|mut user| user.password.take().map(|password_hash| (user, password_hash)))
+        {
+            Some((user, password_hash)) => (Some(user), password_hash),
+            None => (None, DUMMY_PASSWORD_HASH.to_string()),
+        };
+        let verified =
+            tokio::task::spawn_blocking(move || verify_password(creds.password, &password_hash))
                 .await?
-                .is_ok()
-            {
-                user.password = None;
-                return Ok(Some(user));
-            }
-        }
+                .is_ok();
 
-        Ok(None)
+        Ok(user.filter(|_| verified))
     }
 
     /// Get an existing external-auth user or sign them up.
@@ -507,7 +517,7 @@ pub(crate) struct OidcProviderDetails {
 pub(crate) struct AuthError(#[from] anyhow::Error);
 
 /// Credentials for authenticating a user.
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Serialize, Deserialize)]
 pub enum Credentials {
     /// `OAuth2` credentials.
     OAuth2(OAuth2Credentials),
@@ -518,21 +528,25 @@ pub enum Credentials {
 }
 
 /// Credentials for `OAuth2` authentication.
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Serialize, Deserialize)]
 pub(crate) struct OAuth2Credentials {
     /// Authorization code from the `OAuth2` provider.
     pub code: String,
+    /// PKCE verifier paired with the authorization request.
+    pub pkce_verifier: oauth2::PkceCodeVerifier,
     /// The `OAuth2` provider to use.
     pub provider: OAuth2Provider,
 }
 
 /// Credentials for `Oidc` authentication.
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Serialize, Deserialize)]
 pub(crate) struct OidcCredentials {
     /// Authorization code from the `Oidc` provider.
     pub code: String,
     /// Nonce used for ID token verification.
     pub nonce: oidc::Nonce,
+    /// PKCE verifier paired with the authorization request.
+    pub pkce_verifier: oidc::PkceCodeVerifier,
     /// The `Oidc` provider to use.
     pub provider: OidcProvider,
 }
@@ -580,7 +594,7 @@ async fn user_summary_from_github_profile(access_token: &str) -> Result<UserSumm
     let email = emails
         .into_iter()
         .find(|email| email.primary && email.verified)
-        .ok_or_else(|| anyhow!("no valid email found (primary email must be verified)"))?;
+        .ok_or_else(|| anyhow!(EXTERNAL_AUTH_EMAIL_NOT_VERIFIED_ERROR))?;
 
     Ok(UserSummary {
         email: email.email,
@@ -599,7 +613,7 @@ fn user_summary_from_linkedin_id_token_claims(
 ) -> Result<UserSummary> {
     // Ensure email is verified and extract user info.
     if !claims.email_verified().unwrap_or(false) {
-        bail!("email not verified");
+        bail!(EXTERNAL_AUTH_OIDC_EMAIL_NOT_VERIFIED_ERROR);
     }
 
     let email = claims.email().ok_or_else(|| anyhow!("email missing"))?.to_string();
@@ -641,7 +655,7 @@ async fn user_summary_from_linkedin_userinfo(access_token: &str) -> Result<UserS
         .await?;
 
     if !profile.email_verified() {
-        bail!("email not verified");
+        bail!(EXTERNAL_AUTH_OIDC_EMAIL_NOT_VERIFIED_ERROR);
     }
 
     let email = profile.email.ok_or_else(|| anyhow!("email missing"))?;
