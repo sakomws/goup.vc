@@ -53,11 +53,14 @@ Standard `deadpool-postgres` connection config.
 |-----|---------|---------|-------------|
 | `server.addr` | `OCG_SERVER__ADDR` | `127.0.0.1:9000` | Bind address |
 | `server.base_url` | `OCG_SERVER__BASE_URL` | — | Public-facing URL (used in links, OAuth redirects) |
-| `server.disable_referer_checks` | `OCG_SERVER__DISABLE_REFERER_CHECKS` | `false` | Disable referer header validation |
+| `server.disable_referer_checks` | `OCG_SERVER__DISABLE_REFERER_CHECKS` | `false` | Disable browser origin/referer validation (unsafe; logs a startup warning) |
 | `server.cookie.secure` | `OCG_SERVER__COOKIE__SECURE` | `true` | Set Secure flag on session cookies |
 | `server.login.email` | `OCG_SERVER__LOGIN__EMAIL` | `true` | Enable email/password login |
 | `server.login.github` | `OCG_SERVER__LOGIN__GITHUB` | `false` | Enable GitHub OAuth |
 | `server.login.linkedin` | `OCG_SERVER__LOGIN__LINKEDIN` | `false` | Enable LinkedIn OAuth |
+
+HSTS is emitted only when `server.base_url` uses HTTPS. A non-HTTPS base URL
+logs a startup warning and is suitable only for local development.
 
 ## OAuth2 providers (`server.oauth2`)
 

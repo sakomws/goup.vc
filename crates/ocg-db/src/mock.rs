@@ -1090,6 +1090,12 @@ mock! {
             recipient_scope: &str,
             requested_user_ids: Option<Vec<Uuid>>,
         ) -> Result<Vec<Uuid>>;
+        async fn retry_event_meeting_sync(
+            &self,
+            group_id: Uuid,
+            event_id: Uuid,
+            session_id: Option<Uuid>,
+        ) -> Result<()>;
         async fn search_event_attendees(
             &self,
             group_id: Uuid,

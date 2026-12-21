@@ -43,14 +43,11 @@ describe("online-event-details", () => {
 
   it("honors a server-rendered false recording request attribute", async () => {
     // Render the component fixture.
-    const element = await mountLitComponentWithAttributes(
-      "online-event-details",
-      {
-        attributes: {
-          "meeting-recording-requested": "false",
-        },
+    const element = await mountLitComponentWithAttributes("online-event-details", {
+      attributes: {
+        "meeting-recording-requested": "false",
       },
-    );
+    });
 
     // The false attribute value is preserved in submitted data.
     expect(element.getMeetingData()).to.include({
@@ -60,10 +57,7 @@ describe("online-event-details", () => {
 
   it("submits recording visibility and explains the public target", async () => {
     // Save browser globals before mocking clipboard and window open.
-    const originalClipboardDescriptor = Object.getOwnPropertyDescriptor(
-      navigator,
-      "clipboard",
-    );
+    const originalClipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, "clipboard");
     const originalOpen = window.open;
     const clipboardCalls = [];
     const openCalls = [];
@@ -83,18 +77,15 @@ describe("online-event-details", () => {
     };
 
     // Render the component fixture.
-    const element = await mountLitComponentWithAttributes(
-      "online-event-details",
-      {
-        attributes: {
-          "meeting-recording-published": "false",
-          "meeting-recording-raw-urls": JSON.stringify([
-            "https://zoom.us/rec/share/raw-main",
-            "https://zoom.us/rec/share/raw-late",
-          ]),
-        },
+    const element = await mountLitComponentWithAttributes("online-event-details", {
+      attributes: {
+        "meeting-recording-published": "false",
+        "meeting-recording-raw-urls": JSON.stringify([
+          "https://zoom.us/rec/share/raw-main",
+          "https://zoom.us/rec/share/raw-late",
+        ]),
       },
-    );
+    });
 
     // Execute the async scenario and restore mocked globals afterward.
     try {
@@ -103,13 +94,8 @@ describe("online-event-details", () => {
         meeting_recording_published: false,
       });
       expect(
-        [
-          ...element.renderRoot.querySelectorAll('input[readonly][type="url"]'),
-        ].map((input) => input.value),
-      ).to.deep.equal([
-        "https://zoom.us/rec/share/raw-main",
-        "https://zoom.us/rec/share/raw-late",
-      ]);
+        [...element.renderRoot.querySelectorAll('input[readonly][type="url"]')].map((input) => input.value),
+      ).to.deep.equal(["https://zoom.us/rec/share/raw-main", "https://zoom.us/rec/share/raw-late"]);
       expect(
         [...element.renderRoot.querySelectorAll("label.form-label")]
           .map((label) => label.textContent.trim())
@@ -123,12 +109,8 @@ describe("online-event-details", () => {
       );
 
       // List the fixture values.
-      const copyButtons = [
-        ...element.renderRoot.querySelectorAll("[data-raw-recording-copy]"),
-      ];
-      const openButtons = [
-        ...element.renderRoot.querySelectorAll("[data-raw-recording-open]"),
-      ];
+      const copyButtons = [...element.renderRoot.querySelectorAll("[data-raw-recording-copy]")];
+      const openButtons = [...element.renderRoot.querySelectorAll("[data-raw-recording-open]")];
 
       // Copy and open controls are rendered for each raw recording URL.
       expect(copyButtons).to.have.length(2);
@@ -140,9 +122,7 @@ describe("online-event-details", () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
 
       // Copying and opening use the selected raw recording URLs.
-      expect(clipboardCalls).to.deep.equal([
-        "https://zoom.us/rec/share/raw-main",
-      ]);
+      expect(clipboardCalls).to.deep.equal(["https://zoom.us/rec/share/raw-main"]);
       expect(openCalls).to.deep.equal([
         ["https://zoom.us/rec/share/raw-late", "_blank", "noopener,noreferrer"],
       ]);
@@ -168,11 +148,7 @@ describe("online-event-details", () => {
 
       // Handle the conditional test branch.
       if (originalClipboardDescriptor) {
-        Object.defineProperty(
-          navigator,
-          "clipboard",
-          originalClipboardDescriptor,
-        );
+        Object.defineProperty(navigator, "clipboard", originalClipboardDescriptor);
       } else {
         delete navigator.clipboard;
       }
@@ -220,16 +196,12 @@ describe("online-event-details", () => {
       });
 
       // The automatic option is disabled and explains the past-event rule.
-      const automaticModeInput = element.renderRoot.querySelector(
-        'input[type="radio"][value="automatic"]',
-      );
+      const automaticModeInput = element.renderRoot.querySelector('input[type="radio"][value="automatic"]');
       const automaticModeCard = automaticModeInput.nextElementSibling;
       expect(automaticModeInput.disabled).to.equal(true);
       expect(automaticModeCard.classList.contains("border-dashed")).to.equal(true);
       expect(automaticModeCard.classList.contains("bg-stone-50")).to.equal(true);
-      expect(element.textContent).to.include(
-        "Automatic meetings are not available for past events.",
-      );
+      expect(element.textContent).to.include("Automatic meetings are not available for past events.");
 
       // Attempting to switch into automatic mode keeps the component manual.
       await element._handleModeChange({
@@ -271,17 +243,13 @@ describe("online-event-details", () => {
     });
 
     // The synced automatic meeting stays selected but avoids enablement copy.
-    const automaticModeInput = element.renderRoot.querySelector(
-      'input[type="radio"][value="automatic"]',
-    );
+    const automaticModeInput = element.renderRoot.querySelector('input[type="radio"][value="automatic"]');
     expect(automaticModeInput.checked).to.equal(true);
     expect(automaticModeInput.disabled).to.equal(true);
     expect(element.textContent).to.include(
       "This existing automatic meeting is preserved. New automatic meetings cannot be enabled for past events.",
     );
-    expect(element.textContent).to.not.include(
-      "Complete these requirements to enable this option:",
-    );
+    expect(element.textContent).to.not.include("Complete these requirements to enable this option:");
     expect(element.textContent).to.include("Meeting synced");
     expect(element.textContent).to.include("https://zoom.us/j/synced-past");
     expect(element.getMeetingData()).to.include({
@@ -316,9 +284,7 @@ describe("online-event-details", () => {
 
       // The stored capacity input handler is removed on disconnect.
       expect(
-        removedListeners.some(
-          ({ type, listener }) => type === "input" && listener === capacityInputHandler,
-        ),
+        removedListeners.some(({ type, listener }) => type === "input" && listener === capacityInputHandler),
       ).to.equal(true);
     } finally {
       // Restore the native listener removal method.
@@ -391,9 +357,7 @@ describe("online-event-details", () => {
     // Restored synced automatic recording when switching back without saving.
     expect(element._mode).to.equal("automatic");
     expect(element._joinUrl).to.equal("");
-    expect(element._rawRecordingUrls).to.deep.equal([
-      "https://zoom.us/rec/share/synced",
-    ]);
+    expect(element._rawRecordingUrls).to.deep.equal(["https://zoom.us/rec/share/synced"]);
     expect(element._recordingUrl).to.equal("");
     expect(element.getMeetingData()).to.deep.equal({
       meeting_join_instructions: "",
@@ -430,9 +394,7 @@ describe("online-event-details", () => {
 
     // The manual mode keeps the edited recording URL without saving first.
     expect(element._mode).to.equal("manual");
-    expect(element._recordingUrl).to.equal(
-      " https://youtube.com/watch?v=processed ",
-    );
+    expect(element._recordingUrl).to.equal(" https://youtube.com/watch?v=processed ");
     expect(element.getMeetingData()).to.deep.equal({
       meeting_join_instructions: "",
       meeting_join_url: "",
@@ -469,9 +431,7 @@ describe("online-event-details", () => {
     // Automatic mode preserves the processed recording URL.
     expect(element._mode).to.equal("automatic");
     expect(element._joinUrl).to.equal("");
-    expect(element._recordingUrl).to.equal(
-      " https://youtube.com/watch?v=processed ",
-    );
+    expect(element._recordingUrl).to.equal(" https://youtube.com/watch?v=processed ");
     expect(element.getMeetingData()).to.deep.equal({
       meeting_join_instructions: "",
       meeting_join_url: "",
@@ -508,5 +468,45 @@ describe("online-event-details", () => {
       meeting_requested: true,
       meeting_provider_id: "zoom",
     });
+  });
+
+  it("requeues a failed automatic meeting sync", async () => {
+    const originalFetch = window.fetch;
+    const swal = mockSwal();
+    const fetchCalls = [];
+    window.fetch = async (input, init) => {
+      fetchCalls.push({ input, method: init?.method });
+      return new Response(null, { status: 204 });
+    };
+
+    try {
+      const element = await mountLitComponentWithAttributes("online-event-details", {
+        attributes: {
+          "meeting-error": "The meeting provider is currently unavailable.",
+          "meeting-in-sync": "true",
+          "meeting-requested": "true",
+          "retry-url": "/dashboard/group/events/event-1/meeting/retry",
+        },
+      });
+
+      const retryButton = element.renderRoot.querySelector("[data-retry-meeting-sync]");
+      expect(retryButton).to.exist;
+      retryButton.click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      await element.updateComplete;
+
+      expect(fetchCalls).to.deep.equal([
+        {
+          input: "/dashboard/group/events/event-1/meeting/retry",
+          method: "PUT",
+        },
+      ]);
+      expect(element.meetingError).to.equal("");
+      expect(element.meetingInSync).to.equal(false);
+      expect(swal.calls[0]).to.include({ text: "Meeting sync requeued.", icon: "success" });
+    } finally {
+      window.fetch = originalFetch;
+      swal.restore();
+    }
   });
 });

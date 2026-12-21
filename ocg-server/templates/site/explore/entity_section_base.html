@@ -29,6 +29,7 @@
 
   <form id="{{ entity }}-form-mobile"
         class="filters-form"
+        novalidate
         hx-get='/explore/{{ entity }}-section'
         hx-trigger="change"
         hx-target="#entity-section"
@@ -91,6 +92,7 @@
 
       <form id="{{ entity }}-form"
             class="filters-form"
+            novalidate
             hx-get='/explore/{{ entity }}-section'
             hx-trigger="change"
             hx-target="#entity-section"

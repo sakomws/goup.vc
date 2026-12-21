@@ -21,7 +21,8 @@ begin
     -- Validate registration questions before writing the event
     perform validate_questionnaire_questions_payload(coalesce(p_event->'registration_questions', '[]'::jsonb));
 
-    -- Determine effective capacity based on ticket types or event capacity
+    -- Preserve GOUP's manual capacity for ticketless events while deriving
+    -- capacity from ticket seats once ticket types are configured.
     v_effective_capacity := coalesce(v_ticket_capacity, (p_event->>'capacity')::int);
 
     -- Validate enrollment and ticketing payload rules

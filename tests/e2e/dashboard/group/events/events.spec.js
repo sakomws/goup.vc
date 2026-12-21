@@ -954,6 +954,8 @@ test.describe("group dashboard events view", () => {
       const expectedConfirmationMessage =
         action === "cancel"
           ? "Canceling is permanent and automatically starts refunds for eligible ticket purchases. Which events would you like to cancel?"
+          : action === "publish"
+            ? "This event is part of a recurring series and has no tickets configured, so registration will remain closed until tickets are added. What would you like to publish?"
           : `This event is part of a recurring series. What would you like to ${action}?`;
       await expect(seriesConfirmationDialog).toContainText(
         expectedConfirmationMessage,
@@ -1472,6 +1474,9 @@ test.describe("group dashboard events view", () => {
     await dashboardContent.getByRole("button", { name: "Add Event" }).click();
 
     // Verify the create form exposes ticketing controls.
+    await expect(
+      organizerGroupPage.locator("[data-no-tickets-warning]"),
+    ).toBeVisible();
     await expect(
       organizerGroupPage.locator('button[data-section="payments"]:visible'),
     ).toBeVisible();

@@ -104,6 +104,30 @@ const findCalendarNavigationScenario = async (page) => {
 };
 
 test.describe("site explore events page", () => {
+  test("keeps list dates blank by default and preserves explicit dates", async ({
+    page,
+  }) => {
+    await navigateToPath(
+      page,
+      `/explore?entity=events&alliance[0]=${TEST_ALLIANCE_NAME}`,
+    );
+
+    const form = page.locator("#events-form");
+    await expect(form.locator('input[name="date_from"]')).toHaveValue("");
+    await expect(form.locator('input[name="date_to"]')).toHaveValue("");
+
+    await navigateToPath(
+      page,
+      `/explore?entity=events&alliance[0]=${TEST_ALLIANCE_NAME}&date_from=1900-01-01&date_to=2000-12-31`,
+    );
+    await expect(form.locator('input[name="date_from"]')).toHaveValue(
+      "1900-01-01",
+    );
+    await expect(form.locator('input[name="date_to"]')).toHaveValue(
+      "2000-12-31",
+    );
+  });
+
   test("supports kind filtering and switching to calendar view", async ({
     page,
   }) => {

@@ -3,7 +3,7 @@
 -- ============================================================================
 
 begin;
-select plan(13);
+select plan(14);
 
 -- ============================================================================
 -- TESTS
@@ -13,6 +13,12 @@ select plan(13);
 select lives_ok(
     $$select validate_event_ticket_types_payload(null)$$,
     'Should accept an omitted ticket types payload'
+);
+
+-- Should accept an explicitly empty ticket inventory
+select lives_ok(
+    $$select validate_event_ticket_types_payload('[]'::jsonb)$$,
+    'Should accept an explicitly empty ticket inventory'
 );
 
 -- Should accept valid ticket types
