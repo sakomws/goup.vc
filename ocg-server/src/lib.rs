@@ -29,7 +29,7 @@
     clippy::unused_self
 )]
 
-use std::{collections::HashMap, path::PathBuf, sync::Arc};
+use std::{collections::HashMap, net::SocketAddr, path::PathBuf, sync::Arc};
 
 use activity_tracker::ActivityTrackerDB;
 use anyhow::{Context, Result};
@@ -86,6 +86,8 @@ mod handlers;
 mod integrations;
 /// Prometheus instrumentation and internal metrics listener.
 mod metrics;
+/// Public and authenticated request rate limiting.
+mod rate_limit;
 /// HTTP router configuration and setup.
 mod router;
 /// Background services and workers.
@@ -131,6 +133,7 @@ pub async fn run() -> Result<()> {
     // Load configuration and initialize logging
     let cfg = setup_config()?;
     setup_logging(&cfg.log.format);
+    warn_rate_limit_config(&cfg.server);
     if cfg.server.disable_referer_checks {
         warn!(
             "server.disable_referer_checks is enabled; browser origin and referer validation is disabled"
@@ -230,6 +233,20 @@ pub async fn run() -> Result<()> {
     }
 
     Ok(())
+}
+
+/// Warn when production HTTPS is running without enforced rate limits.
+fn warn_rate_limit_config(server_cfg: &HttpServerConfig) {
+    match rate_limit::startup_warning(server_cfg.rate_limit.as_ref(), &server_cfg.base_url) {
+        Some(rate_limit::StartupWarning::Disabled) => warn!(
+            "rate limiting is disabled on an https deployment; configure server.rate_limit with mode=enforce for production"
+        ),
+        Some(rate_limit::StartupWarning::ObserveMode) => warn!(
+            mode = "observe",
+            "rate limiting is running in observe mode on an https deployment; set server.rate_limit.mode=enforce for production"
+        ),
+        None => {}
+    }
 }
 
 /// Parse the command line arguments and load configuration.
@@ -509,9 +526,12 @@ async fn run_server(
     info!("server started");
     info!(%server_cfg.addr, "listening");
 
-    if let Err(err) = axum::serve(listener, router)
-        .with_graceful_shutdown(shutdown_signal())
-        .await
+    if let Err(err) = axum::serve(
+        listener,
+        router.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown_signal())
+    .await
     {
         error!(?err, "server error");
         return Err(err.into());

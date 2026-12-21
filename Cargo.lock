@@ -2919,6 +2919,7 @@ dependencies = [
  "hex",
  "hmac 0.13.0",
  "image",
+ "ipnet",
  "markdown",
  "metrics",
  "metrics-exporter-prometheus",

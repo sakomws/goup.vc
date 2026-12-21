@@ -246,6 +246,22 @@ server:
     # Enable LinkedIn login
     linkedin: true
 
+  # Per-pod rate limiting for public IP-keyed and authenticated user-ID routes.
+  # Production deployments should first verify client IP resolution in observe
+  # mode, then switch to enforce.
+  rateLimit:
+    enabled: false
+    mode: observe # observe | enforce
+    clientIp:
+      source: peer # peer | header
+      header: x-forwarded-for
+      trustedProxies: []
+    # Overrides: <limitName>: { burst: <requests>, periodSecs: <seconds> }
+    # Limits include badgeVerify, customNotifications, exploreSearch,
+    # externalAuth, imageUploads, inboxMessages, logIn, logInFailures,
+    # passwordReset, resendVerification, signUp, verifyEmail, and views.
+    limits: {}
+
   # OAuth2 configuration
   oauth2:
     # GitHub provider configuration

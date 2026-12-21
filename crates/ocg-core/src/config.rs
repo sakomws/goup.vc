@@ -113,6 +113,10 @@ impl Config {
             bail!("metrics.addr cannot conflict with server.addr");
         }
 
+        if let Some(rate_limit_cfg) = &self.server.rate_limit {
+            rate_limit_cfg.validate()?;
+        }
+
         Ok(())
     }
 }
@@ -642,8 +646,146 @@ pub struct HttpServerConfig {
 
     /// Optional cookie configuration.
     pub cookie: Option<CookieConfig>,
+    /// Optional per-pod rate limiting for public and authenticated routes.
+    pub rate_limit: Option<RateLimitConfig>,
     /// Optional list of hostnames that should redirect to `base_url`.
     pub redirect_hosts: Option<Vec<String>>,
+}
+
+/// Rate limiting configuration.
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+pub struct RateLimitConfig {
+    /// How client addresses are resolved for public limits.
+    pub client_ip: ClientIpConfig,
+    /// Effective budgets, with defaults for omitted entries.
+    #[serde(default)]
+    pub limits: RateLimitBudgets,
+    /// Whether over-limit requests are observed or rejected.
+    #[serde(default)]
+    pub mode: RateLimitMode,
+}
+
+impl RateLimitConfig {
+    fn validate(&self) -> Result<()> {
+        if self.client_ip.source == ClientIpSource::Header
+            && self.client_ip.header.as_deref().is_none_or(str::is_empty)
+        {
+            bail!("server.rate_limit.client_ip.header is required when source is header");
+        }
+        for (name, budget) in self.limits.entries() {
+            if !(1..=100_000).contains(&budget.burst) {
+                bail!("server.rate_limit.limits.{name}.burst must be between 1 and 100000");
+            }
+            if !(1..=86_400).contains(&budget.period_secs) {
+                bail!("server.rate_limit.limits.{name}.period_secs must be between 1 and 86400");
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Client-address resolution for public rate limits.
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+pub struct ClientIpConfig {
+    /// Header name used when `source` is `header`.
+    pub header: Option<String>,
+    /// Address source.
+    pub source: ClientIpSource,
+    /// Proxy CIDRs trusted to supply the configured header.
+    #[serde(default)]
+    pub trusted_proxies: Vec<String>,
+}
+
+/// Source of the client address used by public limits.
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ClientIpSource {
+    /// Use the TCP peer address.
+    Peer,
+    /// Use a forwarding header from a trusted peer.
+    Header,
+}
+
+/// Observe or enforce configured limits.
+#[derive(Debug, Clone, Copy, Default, Eq, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RateLimitMode {
+    /// Count would-be rejections but allow them.
+    #[default]
+    Observe,
+    /// Reject requests over budget.
+    Enforce,
+}
+
+/// One token-bucket budget.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
+pub struct RateLimitBudget {
+    /// Maximum burst size.
+    pub burst: u32,
+    /// Refill period in seconds.
+    pub period_secs: u64,
+}
+
+/// Budgets for all public and authenticated limits.
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct RateLimitBudgets {
+    pub badge_verify: RateLimitBudget,
+    pub custom_notifications: RateLimitBudget,
+    pub explore_search: RateLimitBudget,
+    pub external_auth: RateLimitBudget,
+    pub image_uploads: RateLimitBudget,
+    pub inbox_messages: RateLimitBudget,
+    pub log_in: RateLimitBudget,
+    pub log_in_failures: RateLimitBudget,
+    pub password_reset: RateLimitBudget,
+    pub resend_verification: RateLimitBudget,
+    pub sign_up: RateLimitBudget,
+    pub verify_email: RateLimitBudget,
+    pub views: RateLimitBudget,
+}
+
+impl RateLimitBudgets {
+    fn entries(&self) -> [(&'static str, RateLimitBudget); 13] {
+        [
+            ("badge_verify", self.badge_verify),
+            ("custom_notifications", self.custom_notifications),
+            ("explore_search", self.explore_search),
+            ("external_auth", self.external_auth),
+            ("image_uploads", self.image_uploads),
+            ("inbox_messages", self.inbox_messages),
+            ("log_in", self.log_in),
+            ("log_in_failures", self.log_in_failures),
+            ("password_reset", self.password_reset),
+            ("resend_verification", self.resend_verification),
+            ("sign_up", self.sign_up),
+            ("verify_email", self.verify_email),
+            ("views", self.views),
+        ]
+    }
+}
+
+impl Default for RateLimitBudgets {
+    fn default() -> Self {
+        const fn budget(burst: u32, period_secs: u64) -> RateLimitBudget {
+            RateLimitBudget { burst, period_secs }
+        }
+        Self {
+            badge_verify: budget(30, 300),
+            custom_notifications: budget(10, 3_600),
+            explore_search: budget(300, 150),
+            external_auth: budget(300, 150),
+            image_uploads: budget(60, 600),
+            inbox_messages: budget(60, 900),
+            log_in: budget(300, 300),
+            log_in_failures: budget(10, 900),
+            password_reset: budget(30, 900),
+            resend_verification: budget(30, 900),
+            sign_up: budget(30, 900),
+            verify_email: budget(60, 900),
+            views: budget(300, 60),
+        }
+    }
 }
 
 /// Cookie settings configuration.
@@ -724,7 +866,8 @@ mod tests {
     use std::net::SocketAddr;
 
     use super::{
-        RecordingPublishingYouTubeConfig, YouTubeVideoVisibility,
+        ClientIpConfig, ClientIpSource, RateLimitBudget, RateLimitBudgets, RateLimitConfig,
+        RateLimitMode, RecordingPublishingYouTubeConfig, YouTubeVideoVisibility,
         metrics_addr_conflicts_with_server_addr,
     };
 
@@ -742,6 +885,51 @@ mod tests {
             "0.0.0.0:9000",
             "127.0.0.1:9090".parse::<SocketAddr>().unwrap()
         ));
+    }
+
+    #[test]
+    fn rate_limit_defaults_include_authenticated_budgets() {
+        let budgets = RateLimitBudgets::default();
+        assert_eq!(
+            budgets.custom_notifications,
+            RateLimitBudget {
+                burst: 10,
+                period_secs: 3_600
+            }
+        );
+        assert_eq!(
+            budgets.image_uploads,
+            RateLimitBudget {
+                burst: 60,
+                period_secs: 600
+            }
+        );
+        assert_eq!(
+            budgets.inbox_messages,
+            RateLimitBudget {
+                burst: 60,
+                period_secs: 900
+            }
+        );
+    }
+
+    #[test]
+    fn rate_limit_rejects_invalid_authenticated_budget() {
+        let mut limits = RateLimitBudgets::default();
+        limits.image_uploads.burst = 0;
+        let cfg = RateLimitConfig {
+            client_ip: ClientIpConfig {
+                header: None,
+                source: ClientIpSource::Peer,
+                trusted_proxies: vec![],
+            },
+            limits,
+            mode: RateLimitMode::Enforce,
+        };
+        assert_eq!(
+            cfg.validate().unwrap_err().to_string(),
+            "server.rate_limit.limits.image_uploads.burst must be between 1 and 100000"
+        );
     }
 
     #[test]
