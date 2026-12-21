@@ -37,6 +37,7 @@ use axum::{Extension, Router, middleware, routing::get};
 use axum_login::login_required;
 use clap::Parser;
 use deadpool_postgres::Runtime;
+use ocg_db::common::DBCommon;
 use rustls::{
     ClientConfig, DigitallySignedStruct, Error as RustlsError, SignatureScheme,
     client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier},
@@ -45,7 +46,6 @@ use rustls::{
 };
 use tokio::{net::TcpListener, signal};
 use tokio_postgres_rustls::MakeRustlsConnect;
-use tokio_util::{sync::CancellationToken, task::TaskTracker};
 use tracing::{error, info, warn};
 use tracing_subscriber::EnvFilter;
 
@@ -67,6 +67,7 @@ use crate::{
         },
         realtime::{DiscoveryRealtime, configure as configure_discovery_realtime},
         recording_publishing::RecordingPublishingManager,
+        workers::{BackgroundTasks, WorkerExit, WorkerObserver, WorkerStatus},
     },
     types::permissions::GroupPermission,
 };
@@ -83,6 +84,8 @@ mod db;
 mod handlers;
 /// External partner integrations.
 mod integrations;
+/// Prometheus instrumentation and internal metrics listener.
+mod metrics;
 /// Public and authenticated request rate limiting.
 mod rate_limit;
 /// HTTP router configuration and setup.
@@ -107,26 +110,20 @@ struct Args {
     config_file: Option<PathBuf>,
 }
 
-/// Background worker coordination primitives.
-struct BackgroundTasks {
-    cancellation_token: CancellationToken,
-    task_tracker: TaskTracker,
-}
+/// Bridges crate-level worker supervision into the server's Prometheus recorder.
+struct MetricsWorkerObserver;
 
-impl BackgroundTasks {
-    /// Create background task coordination primitives.
-    fn new() -> Self {
-        Self {
-            cancellation_token: CancellationToken::new(),
-            task_tracker: TaskTracker::new(),
+impl WorkerObserver for MetricsWorkerObserver {
+    fn record_exit(&self, name: &'static str, exit: &WorkerExit) {
+        match exit {
+            WorkerExit::Panicked(_) => metrics::record_worker_panic(name),
+            WorkerExit::ReturnedEarly => metrics::record_worker_early_return(name),
+            WorkerExit::Stopped => {}
         }
     }
 
-    /// Request background workers to stop and wait for them.
-    async fn shutdown(self) {
-        self.task_tracker.close();
-        self.cancellation_token.cancel();
-        self.task_tracker.wait().await;
+    fn record_status(&self, name: &'static str, status: &WorkerStatus) {
+        metrics::record_worker_registered(name, status.running, status.exhausted);
     }
 }
 
@@ -155,8 +152,25 @@ pub async fn run() -> Result<()> {
     }
 
     // Setup shared worker coordination and core infrastructure
-    let background_tasks = BackgroundTasks::new();
+    let background_tasks = BackgroundTasks::new_with_observer(
+        std::time::Duration::from_secs(30),
+        Arc::new(MetricsWorkerObserver),
+    );
     let db = setup_db(&cfg)?;
+    let metrics_server = if let Some(metrics_cfg) = &cfg.metrics {
+        let metrics_db = db.clone();
+        let server = Some(
+            metrics::MetricsServer::start(
+                metrics_cfg.addr,
+                Arc::new(move || metrics_db.pool_status()),
+            )
+            .await?,
+        );
+        ocg_db::set_checkout_observer(Arc::new(metrics::record_db_pool_checkout))?;
+        server
+    } else {
+        None
+    };
     let image_storage = setup_image_storage(&cfg, db.clone());
     let discovery_realtime = DiscoveryRealtime::from_config(cfg.redis.as_ref());
     configure_discovery_realtime(discovery_realtime.clone());
@@ -185,9 +199,9 @@ pub async fn run() -> Result<()> {
         notifications_manager.clone(),
         payments_provider.as_ref(),
         cfg.server.clone(),
-        &background_tasks.task_tracker,
-        &background_tasks.cancellation_token,
+        &background_tasks,
     );
+    start_queue_health_reporter(db.clone(), &background_tasks);
     let payments_manager = setup_payments_manager(
         db.clone(),
         notifications_manager.clone(),
@@ -214,6 +228,9 @@ pub async fn run() -> Result<()> {
 
     // Stop background workers gracefully before exiting
     background_tasks.shutdown().await;
+    if let Some(metrics_server) = metrics_server {
+        metrics_server.shutdown().await;
+    }
 
     Ok(())
 }
@@ -334,13 +351,7 @@ fn start_event_discovery_worker(
         .as_ref()
         .and_then(|integrations| integrations.you_com.clone())
     {
-        services::event_discovery::start(
-            you_com_cfg,
-            db,
-            realtime,
-            &background_tasks.task_tracker,
-            &background_tasks.cancellation_token,
-        );
+        services::event_discovery::start(you_com_cfg, db, realtime, background_tasks);
     }
 }
 
@@ -356,13 +367,7 @@ fn start_job_discovery_worker(
         .as_ref()
         .and_then(|integrations| integrations.you_com.clone())
     {
-        services::job_discovery::start(
-            you_com_cfg,
-            db,
-            realtime,
-            &background_tasks.task_tracker,
-            &background_tasks.cancellation_token,
-        );
+        services::job_discovery::start(you_com_cfg, db, realtime, background_tasks);
     }
 }
 
@@ -399,8 +404,7 @@ fn start_meetings_workers(cfg: &Config, db: Arc<PgDB>, background_tasks: &Backgr
             cfg.meetings
                 .as_ref()
                 .and_then(|meetings_cfg| meetings_cfg.zoom.clone()),
-            &background_tasks.task_tracker,
-            &background_tasks.cancellation_token,
+            background_tasks,
         );
     }
 }
@@ -416,12 +420,7 @@ fn start_recording_publishing_workers(
         && youtube_cfg.enabled
     {
         let dyn_db: DynDB = db.clone();
-        RecordingPublishingManager::new(
-            &dyn_db,
-            youtube_cfg,
-            &background_tasks.task_tracker,
-            &background_tasks.cancellation_token,
-        );
+        RecordingPublishingManager::new(&dyn_db, youtube_cfg, background_tasks);
     }
 }
 
@@ -439,8 +438,7 @@ fn setup_notifications_manager(
         &cfg.email,
         &cfg.server.base_url,
         &email_sender,
-        &background_tasks.task_tracker,
-        &background_tasks.cancellation_token,
+        background_tasks,
     )))
 }
 
@@ -464,11 +462,32 @@ fn setup_activity_tracker(
     db: Arc<PgDB>,
     background_tasks: &BackgroundTasks,
 ) -> Arc<ActivityTrackerDB> {
-    Arc::new(ActivityTrackerDB::new(
-        db,
-        &background_tasks.task_tracker,
-        &background_tasks.cancellation_token,
-    ))
+    Arc::new(ActivityTrackerDB::new(db, background_tasks))
+}
+
+/// Starts periodic queue backlog and named-worker telemetry.
+fn start_queue_health_reporter(db: Arc<PgDB>, background_tasks: &BackgroundTasks) {
+    let cancellation_token = background_tasks.cancellation_token();
+    background_tasks.spawn("queue-health", move || {
+        let cancellation_token = cancellation_token.clone();
+        let db = db.clone();
+        async move {
+            let mut interval = tokio::time::interval(std::time::Duration::from_mins(5));
+            interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+            loop {
+                tokio::select! {
+                    biased;
+                    () = cancellation_token.cancelled() => break,
+                    _ = interval.tick() => {
+                        match db.get_worker_queue_health().await {
+                            Ok(health) => metrics::record_worker_queue_health(&health),
+                            Err(error) => error!(%error, "error reading worker queue health"),
+                        }
+                    }
+                }
+            }
+        }
+    });
 }
 
 /// Build the router and serve HTTP requests until shutdown.

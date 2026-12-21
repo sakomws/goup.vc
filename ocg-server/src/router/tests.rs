@@ -400,6 +400,12 @@ async fn test_health_check_returns_ok() {
 }
 
 #[tokio::test]
+async fn test_livez_returns_ok_without_state() {
+    let response = livez().await.into_response();
+    assert_eq!(response.status(), StatusCode::OK);
+}
+
+#[tokio::test]
 async fn test_agent_discovery_resources_are_machine_readable() {
     let db = MockDB::new();
     let nm = MockNotificationsManager::new();

@@ -24,6 +24,7 @@ pub mod site;
 pub mod survey;
 pub mod user;
 pub mod utm;
+pub mod workers;
 
 #[cfg(any(test, feature = "test-utils"))]
 #[path = "types/test_fixtures.rs"]

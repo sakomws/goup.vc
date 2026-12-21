@@ -30,6 +30,8 @@ hmac = { workspace = true }
 image = { workspace = true }
 ipnet = { workspace = true }
 markdown = { workspace = true }
+metrics = { workspace = true }
+metrics-exporter-prometheus = { workspace = true }
 mime_guess = { workspace = true }
 oauth2 = { workspace = true }
 ocg-assets = { path = "../crates/ocg-assets" }

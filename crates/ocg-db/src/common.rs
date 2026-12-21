@@ -15,6 +15,7 @@ use ocg_core::types::{
     group::{GroupFull, GroupSummary},
     search::{SearchEventsFilters, SearchGroupsFilters},
     user::User,
+    workers::WorkerQueueHealth,
 };
 
 /// Common database operations trait.
@@ -59,6 +60,9 @@ pub trait DBCommon {
 
     /// Lists UTM mediums accepted by every group.
     async fn list_utm_mediums(&self) -> Result<Vec<String>>;
+
+    /// Returns a snapshot of worker queue and reconciliation backlogs.
+    async fn get_worker_queue_health(&self) -> Result<WorkerQueueHealth>;
 
     /// Searches for events based on provided filters.
     async fn search_events(&self, filters: &SearchEventsFilters) -> Result<SearchEventsOutput>;
@@ -196,6 +200,11 @@ where
             .into_iter()
             .map(|row| row.get("utm_medium_id"))
             .collect())
+    }
+
+    #[instrument(skip(self), err)]
+    async fn get_worker_queue_health(&self) -> Result<WorkerQueueHealth> {
+        self.fetch_json_one("select get_worker_queue_health()", &[]).await
     }
 
     /// [`DBCommon::search_events`]

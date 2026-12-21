@@ -285,6 +285,7 @@ mock! {
             -> Result<ocg_core::types::group::GroupSummary>;
         async fn list_timezones(&self) -> Result<Vec<String>>;
         async fn list_utm_mediums(&self) -> Result<Vec<String>>;
+        async fn get_worker_queue_health(&self) -> Result<ocg_core::types::workers::WorkerQueueHealth>;
         async fn search_events(
             &self,
             filters: &ocg_core::types::search::SearchEventsFilters,

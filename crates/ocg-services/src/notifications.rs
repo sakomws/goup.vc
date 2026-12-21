@@ -19,9 +19,10 @@ use lettre::{
 #[cfg(any(test, feature = "test-utils"))]
 use mockall::automock;
 use tokio::time::sleep;
-use tokio_util::{sync::CancellationToken, task::TaskTracker};
+use tokio_util::sync::CancellationToken;
 use tracing::{error, instrument, warn};
 
+use crate::workers::BackgroundTasks;
 use ocg_core::config::EmailConfig;
 use ocg_db::DynDB;
 use ocg_templates_notifications::{
@@ -118,42 +119,50 @@ impl PgNotificationsManager {
         cfg: &EmailConfig,
         base_url: &str,
         email_sender: &DynEmailSender,
-        task_tracker: &TaskTracker,
-        cancellation_token: &CancellationToken,
+        background_tasks: &BackgroundTasks,
     ) -> Self {
         // Setup and run workers to enqueue due notifications
         for _ in 1..=NUM_ENQUEUE_WORKERS {
-            let worker = EnqueueWorker {
-                db: db.clone(),
-                base_url: base_url.to_string(),
-                cancellation_token: cancellation_token.clone(),
-            };
-            task_tracker.spawn(async move {
-                worker.run().await;
+            let db = db.clone();
+            let base_url = base_url.to_string();
+            let cancellation_token = background_tasks.cancellation_token();
+            background_tasks.spawn("notifications-enqueue", move || {
+                let worker = EnqueueWorker {
+                    db: db.clone(),
+                    base_url: base_url.clone(),
+                    cancellation_token: cancellation_token.clone(),
+                };
+                async move { worker.run().await }
             });
         }
 
         // Setup and run workers to recover abandoned notification delivery claims
         for _ in 1..=NUM_DELIVERY_RECOVERY_WORKERS {
-            let worker = DeliveryRecoveryWorker {
-                db: db.clone(),
-                cancellation_token: cancellation_token.clone(),
-            };
-            task_tracker.spawn(async move {
-                worker.run().await;
+            let db = db.clone();
+            let cancellation_token = background_tasks.cancellation_token();
+            background_tasks.spawn("notifications-delivery-recovery", move || {
+                let worker = DeliveryRecoveryWorker {
+                    db: db.clone(),
+                    cancellation_token: cancellation_token.clone(),
+                };
+                async move { worker.run().await }
             });
         }
 
         // Setup and run workers to deliver notifications
         for _ in 1..=NUM_DELIVERY_WORKERS {
-            let mut worker = DeliveryWorker {
-                db: db.clone(),
-                cfg: cfg.clone(),
-                cancellation_token: cancellation_token.clone(),
-                email_sender: email_sender.clone(),
-            };
-            task_tracker.spawn(async move {
-                worker.run().await;
+            let db = db.clone();
+            let cfg = cfg.clone();
+            let cancellation_token = background_tasks.cancellation_token();
+            let email_sender = email_sender.clone();
+            background_tasks.spawn("notifications-delivery", move || {
+                let mut worker = DeliveryWorker {
+                    db: db.clone(),
+                    cfg: cfg.clone(),
+                    cancellation_token: cancellation_token.clone(),
+                    email_sender: email_sender.clone(),
+                };
+                async move { worker.run().await }
             });
         }
 

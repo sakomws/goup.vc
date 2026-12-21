@@ -1,10 +1,15 @@
 //! This module provides a trait-based abstraction layer over database operations.
 
-use std::{future::Future, pin::Pin, sync::Arc};
+use std::{
+    future::Future,
+    pin::Pin,
+    sync::{Arc, OnceLock},
+    time::{Duration, Instant},
+};
 
 use anyhow::{Context, Result};
 use async_trait::async_trait;
-use deadpool_postgres::{Client, Pool};
+use deadpool_postgres::{Client, Pool, Status as PoolStatus};
 use serde::de::DeserializeOwned;
 use tokio_postgres::types::{FromSql, Json, ToSql};
 
@@ -17,6 +22,16 @@ use crate::{
     notifications::DBNotifications, opportunities::DBOpportunities, payments::DBPayments,
     site::DBSite, survey::DBSurvey,
 };
+
+type CheckoutObserver = Arc<dyn Fn(Duration, bool) + Send + Sync>;
+static CHECKOUT_OBSERVER: OnceLock<CheckoutObserver> = OnceLock::new();
+
+/// Installs process-wide observation for pooled connection checkout latency.
+pub fn set_checkout_observer(observer: CheckoutObserver) -> Result<()> {
+    CHECKOUT_OBSERVER
+        .set(observer)
+        .map_err(|_| anyhow::anyhow!("database checkout observer is already installed"))
+}
 
 /// Module containing database functionality for accelerator management.
 pub mod accelerator;
@@ -191,13 +206,28 @@ impl PgDB {
     pub fn new(pool: Pool) -> Self {
         Self { pool }
     }
+
+    /// Returns a snapshot of the underlying connection pool.
+    pub fn pool_status(&self) -> PoolStatus {
+        self.pool.status()
+    }
+
+    async fn checkout(&self) -> Result<Client> {
+        let Some(observer) = CHECKOUT_OBSERVER.get() else {
+            return Ok(self.pool.get().await?);
+        };
+        let started_at = Instant::now();
+        let result = self.pool.get().await;
+        observer(started_at.elapsed(), result.is_ok());
+        Ok(result?)
+    }
 }
 
 #[async_trait]
 impl DB for PgDB {
     /// [`DB::begin`].
     async fn begin(&self) -> Result<DynDBUnitOfWork> {
-        let client = self.pool.get().await?;
+        let client = self.checkout().await?;
         client.batch_execute("begin").await?;
 
         Ok(Box::new(PgUnitOfWork {
@@ -316,7 +346,7 @@ pub trait PgExecutor {
 impl PgExecutor for PgDB {
     /// [`PgExecutor::client`].
     async fn client(&self) -> Result<PgClient<'_>> {
-        Ok(PgClient::Pooled(Box::new(self.pool.get().await?)))
+        Ok(PgClient::Pooled(Box::new(self.checkout().await?)))
     }
 }
 
