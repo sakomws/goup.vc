@@ -1567,11 +1567,22 @@ async fn db_contracts_search_events_deserializes() -> Result<()> {
 
         ..Default::default()
     };
+    let upcoming_filters = SearchEventsFilters {
+        alliance: vec!["contract-alliance".to_string()],
+        limit: Some(10),
+        offset: Some(0),
+        upcoming_only: Some(true),
+        ..Default::default()
+    };
     let output = db.search_events(&filters).await?;
+    let upcoming_output = db.search_events(&upcoming_filters).await?;
 
     assert_eq!(output.total, 1);
     assert_eq!(output.events.len(), 1);
     assert!(output.bbox.is_some());
+    assert_eq!(upcoming_output.total, 1);
+    assert_eq!(upcoming_output.events.len(), 1);
+    assert_eq!(upcoming_output.events[0].event_id, event_id());
 
     Ok(())
 }

@@ -3,7 +3,7 @@
 -- ============================================================================
 
 begin;
-select plan(25);
+select plan(26);
 
 -- ============================================================================
 -- VARIABLES
@@ -794,6 +794,34 @@ select is(
         get_event_summary(:'alliance1ID'::uuid, :'group2ID'::uuid, :'event5ID'::uuid)::jsonb
     ),
     'Should include events that start later on date_to'
+);
+
+-- Should exclude finished events while keeping in-progress and upcoming events
+update event
+set starts_at = now() - interval '3 hours',
+    ends_at = now() - interval '1 hour'
+where event_id = :'event1ID';
+
+update event
+set starts_at = now() - interval '2 days',
+    ends_at = now() + interval '2 hours'
+where event_id = :'event2ID';
+
+select is(
+    (select search_events(
+        jsonb_build_object(
+            'alliance', jsonb_build_array('test-alliance'),
+            'upcoming_only', true,
+            'limit', 10,
+            'offset', 0
+        )
+    )::jsonb->'events'),
+    jsonb_build_array(
+        get_event_summary(:'alliance1ID'::uuid, :'group1ID'::uuid, :'event2ID'::uuid)::jsonb,
+        get_event_summary(:'alliance1ID'::uuid, :'group1ID'::uuid, :'event3ID'::uuid)::jsonb,
+        get_event_summary(:'alliance1ID'::uuid, :'group2ID'::uuid, :'event5ID'::uuid)::jsonb
+    ),
+    'Should exclude finished events while keeping in-progress and upcoming events'
 );
 
 -- ============================================================================

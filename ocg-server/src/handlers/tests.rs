@@ -7,7 +7,9 @@ use std::{
 
 use axum::{
     Router,
+    extract::Request,
     http::{HeaderValue, StatusCode, header::CONTENT_TYPE, response::Parts},
+    middleware::{self, Next},
 };
 use axum_login::tower_sessions::session;
 use chrono::{TimeZone, Utc};
@@ -1685,6 +1687,7 @@ pub(crate) struct TestRouterBuilder {
     payments_cfg: Option<PaymentsConfig>,
     payments_manager: Option<MockPaymentsManager>,
     server_cfg: Option<HttpServerConfig>,
+    same_origin_browser_requests: bool,
 }
 
 impl TestRouterBuilder {
@@ -1700,6 +1703,7 @@ impl TestRouterBuilder {
             payments_cfg: None,
             payments_manager: None,
             server_cfg: None,
+            same_origin_browser_requests: true,
         }
     }
 
@@ -1715,7 +1719,7 @@ impl TestRouterBuilder {
         let payments_manager = self.payments_manager.unwrap_or_default();
         let payments_manager = Arc::new(payments_manager) as DynPaymentsManager;
 
-        router::setup(
+        let router = router::setup(
             activity_tracker,
             db,
             None,
@@ -1729,7 +1733,13 @@ impl TestRouterBuilder {
             &server_cfg,
         )
         .await
-        .expect("router setup should succeed")
+        .expect("router setup should succeed");
+
+        if self.same_origin_browser_requests {
+            router.layer(middleware::from_fn(add_same_origin_test_header))
+        } else {
+            router
+        }
     }
 
     /// Sets a custom activity tracker.
@@ -1776,4 +1786,27 @@ impl TestRouterBuilder {
         self.server_cfg = Some(cfg);
         self
     }
+
+    /// Leaves browser-origin headers untouched for router security tests.
+    pub(crate) fn without_same_origin_browser_header(mut self) -> Self {
+        self.same_origin_browser_requests = false;
+        self
+    }
+}
+
+/// Adds the browser signal that handler tests would normally receive from a same-origin page.
+async fn add_same_origin_test_header(mut request: Request, next: Next) -> axum::response::Response {
+    if !matches!(
+        *request.method(),
+        axum::http::Method::GET
+            | axum::http::Method::HEAD
+            | axum::http::Method::OPTIONS
+            | axum::http::Method::TRACE
+    ) && !request.headers().contains_key("sec-fetch-site")
+    {
+        request
+            .headers_mut()
+            .insert("sec-fetch-site", HeaderValue::from_static("same-origin"));
+    }
+    next.run(request).await
 }

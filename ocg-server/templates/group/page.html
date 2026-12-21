@@ -535,7 +535,8 @@
 
       {# Past events section -#}
       {% if !past_events.is_empty() -%}
-        {% let past_events_date_option = Some(chrono::Utc::now() - chrono::Duration::days(1)) -%}
+        {# Include today UTC so events that finished earlier today stay reachable. -#}
+        {% let past_events_date_option = Some(chrono::Utc::now()) -%}
         {% let past_events_date_to = past_events_date_option|display_some_datetime_tz("%Y-%m-%d", chrono_tz::UTC) -%}
         {% let past_events_link = "/explore?entity=events&group[0]=".to_owned() + group.public_slug() + "&alliance[0]=" + &group.alliance.name + "&date_from=1900-01-01&sort_direction=desc" + "&date_to=" + &past_events_date_to -%}
         <div>

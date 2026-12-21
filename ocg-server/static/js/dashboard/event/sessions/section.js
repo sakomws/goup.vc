@@ -43,7 +43,9 @@ export class SessionsSection extends LitWrapper {
    * @property {boolean} disabled - Whether editing controls are disabled.
    * @property {string} eventStartsAt - Event start datetime.
    * @property {string} eventEndsAt - Event end datetime.
+   * @property {string} eventId - Parent event identifier when editing.
    * @property {boolean} eventPast - Whether the parent event is in the past.
+   * @property {boolean} eventUnpublished - Whether the parent event is unpublished.
    */
   static properties = {
     sessions: { type: Array },
@@ -56,9 +58,11 @@ export class SessionsSection extends LitWrapper {
     sessionNameMaxLength: { type: Number, attribute: "session-name-max-length" },
     locationMaxLength: { type: Number, attribute: "location-max-length" },
     disabled: { type: Boolean },
+    eventId: { type: String, attribute: "event-id" },
     eventStartsAt: { type: String, attribute: "event-starts-at" },
     eventEndsAt: { type: String, attribute: "event-ends-at" },
     eventPast: { type: Boolean, attribute: "event-past" },
+    eventUnpublished: { type: Boolean, attribute: "event-unpublished" },
   };
 
   constructor() {
@@ -72,9 +76,12 @@ export class SessionsSection extends LitWrapper {
     this.sessionNameMaxLength = undefined;
     this.locationMaxLength = undefined;
     this.disabled = false;
+    this.eventId = "";
     this.eventStartsAt = "";
     this.eventEndsAt = "";
     this.eventPast = false;
+    this.eventUnpublished = false;
+    this._handleSessionMeetingSyncRetried = this._handleSessionMeetingSyncRetried.bind(this);
     this._handleSessionSaved = this._handleSessionSaved.bind(this);
     this._bindHtmxCleanup();
   }
@@ -110,10 +117,13 @@ export class SessionsSection extends LitWrapper {
             ? convertTimestampToDateTimeLocalInTz(ts, this.timezone)
             : convertTimestampToDateTimeLocal(ts);
         const meetingProviderId = item.meeting_provider_id || item.meeting_provider || "";
+        const persistedStartsAtTs =
+          typeof item.starts_at === "number" && Number.isFinite(item.starts_at) ? item.starts_at : null;
         return {
           ...createEmptySession(index),
           ...item,
           meeting_provider_id: meetingProviderId,
+          persisted_starts_at_ts: persistedStartsAtTs,
           id: index,
           starts_at: toLocal(item.starts_at),
           ends_at: toLocal(item.ends_at),
@@ -147,6 +157,20 @@ export class SessionsSection extends LitWrapper {
       const prefilledDate = extractDatePart(session.starts_at);
       modal.open(session, prefilledDate);
     }
+  }
+
+  /**
+   * Clears persisted meeting error state on a session after a successful retry.
+   * @param {CustomEvent} event - Event carrying the retried session identifier
+   * @private
+   */
+  _handleSessionMeetingSyncRetried(event) {
+    const sessionId = event.detail?.sessionId;
+    if (!sessionId) return;
+    this.sessions = this.sessions.map((session) =>
+      session.session_id === sessionId ? { ...session, meeting_error: "", meeting_in_sync: false } : session,
+    );
+    this.requestUpdate();
   }
 
   /**
@@ -367,7 +391,10 @@ export class SessionsSection extends LitWrapper {
         .sessionNameMaxLength=${this.sessionNameMaxLength}
         .locationMaxLength=${this.locationMaxLength}
         .disabled=${this.disabled}
+        .eventId=${this.eventId}
         .eventPast=${this.eventPast}
+        .eventUnpublished=${this.eventUnpublished}
+        @session-meeting-sync-retried=${this._handleSessionMeetingSyncRetried}
         @session-saved=${this._handleSessionSaved}
       ></session-form-modal>
     `;

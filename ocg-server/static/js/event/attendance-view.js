@@ -18,6 +18,7 @@ import {
 
 export const ATTEND_EVENT_LABEL = "Attend event";
 export const BUY_TICKET_LABEL = "Buy ticket";
+export const REGISTRATION_NOT_OPEN_LABEL = "Registration not open";
 const TICKETS_UNAVAILABLE_LABEL = "Tickets unavailable";
 export const JOIN_WAITLIST_LABEL = "Join waiting list";
 export const REQUEST_INVITATION_LABEL = "Request invitation";
@@ -41,6 +42,7 @@ const CANCELED_EVENT_TITLE = "This event has been canceled.";
 const NO_CAPACITY_TITLE = "This event has no attendee capacity.";
 const PAST_EVENT_TITLE = "You cannot change attendance because the event has already started.";
 const TICKETS_UNAVAILABLE_TITLE = "Tickets are not currently available for this event.";
+export const REGISTRATION_NOT_OPEN_TITLE = "Registration will open after the organizers configure tickets.";
 const SOLD_OUT_TITLE = "This event is sold out.";
 const CHOOSE_TICKET_TITLE = "Choose a ticket to continue.";
 const REFUND_PENDING_TITLE = "Your refund request is waiting for organizer review.";
@@ -324,6 +326,17 @@ const getAttendState = (meta) => {
     });
   }
 
+  if (!meta.hasTicketTypes && !meta.isPastEvent) {
+    return {
+      disabled: true,
+      icon: "icon-ticket",
+      label: REGISTRATION_NOT_OPEN_LABEL,
+      title: meta.registrationWindowOpen
+        ? REGISTRATION_NOT_OPEN_TITLE
+        : meta.registrationWindowUnavailableTitle,
+    };
+  }
+
   if (!meta.registrationWindowOpen) {
     return withRegistrationWindowState(meta, {
       icon: meta.attendeeApprovalRequired ? REQUEST_INVITATION_ICON : ATTEND_EVENT_ICON,
@@ -453,6 +466,11 @@ export const showSignedOutAttendanceState = (container, meta) => {
 
   resetPrimaryControls(container);
   if (meta.canceled) {
+    renderControl(attendButton, getAttendState(meta));
+    return;
+  }
+
+  if (!meta.hasTicketTypes && !meta.isPastEvent) {
     renderControl(attendButton, getAttendState(meta));
     return;
   }

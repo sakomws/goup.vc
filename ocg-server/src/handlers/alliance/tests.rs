@@ -337,7 +337,7 @@ async fn test_track_view_success() {
 }
 
 #[tokio::test]
-async fn test_track_view_ignores_cross_origin_request() {
+async fn test_track_view_rejects_cross_origin_request() {
     // Setup database mock
     let db = MockDB::new();
 
@@ -365,6 +365,6 @@ async fn test_track_view_ignores_cross_origin_request() {
     let bytes = to_bytes(body, usize::MAX).await.unwrap();
 
     // Check response matches expectations
-    assert_eq!(parts.status, StatusCode::NO_CONTENT);
+    assert_eq!(parts.status, StatusCode::FORBIDDEN);
     assert!(bytes.is_empty());
 }

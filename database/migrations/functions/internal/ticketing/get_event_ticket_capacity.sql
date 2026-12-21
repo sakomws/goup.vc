@@ -1,8 +1,11 @@
--- get_event_ticket_capacity sums all non-negative ticket seats in a payload.
+-- Sums all non-negative ticket seats in a payload, or returns null when no
+-- ticket types are present.
 create or replace function get_event_ticket_capacity(p_ticket_types jsonb)
 returns int as $$
 begin
-    if p_ticket_types is null then
+    if p_ticket_types is null
+       or jsonb_typeof(p_ticket_types) is distinct from 'array'
+       or jsonb_array_length(p_ticket_types) = 0 then
         return null;
     end if;
 

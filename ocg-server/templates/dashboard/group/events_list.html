@@ -608,8 +608,8 @@
               data-series-scope-text="All in series"
             {% endif -%}
             data-confirm-text="Yes"
-            data-series-message="{{ series_message }}"
-            data-single-message="{{ single_message }}"
+            data-series-message="{% if action == "publish" && !event.has_ticket_types() %}This event is part of a recurring series and has no tickets configured, so registration will remain closed until tickets are added. What would you like to publish?{% else %}{{ series_message }}{% endif %}"
+            data-single-message="{% if action == "publish" && !event.has_ticket_types() %}No tickets are configured, so registration will remain closed until a valid ticket type is added. Publish this event anyway?{% else %}{{ single_message }}{% endif %}"
             data-success-message="{{ success_message }}"
             data-series-success-message="{{ series_success_message }}"
             data-series-error-message="{{ series_error_message }}"

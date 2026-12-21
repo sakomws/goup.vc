@@ -175,6 +175,8 @@ export const getAttendanceMeta = (container) => {
   const canceled = container?.dataset?.canceled === "true";
   const hydratedIsPast = parseHydratedIsPast(container);
   const isTicketed = container?.dataset?.isTicketed === "true";
+  const hasTicketTypes =
+    container?.dataset?.hasTicketTypes === undefined ? true : container.dataset.hasTicketTypes === "true";
   const registrationWindowOpen = container?.dataset?.registrationWindowOpen !== "false";
   const registrationWindowMessage = container?.dataset?.registrationWindowMessage || "";
   const registrationWindowUnavailableTitle =
@@ -203,6 +205,7 @@ export const getAttendanceMeta = (container) => {
     attendeeMeetingAccessOpen,
     canceled,
     hasNoCapacity,
+    hasTicketTypes,
     isSoldOut,
     isPastEvent,
     registrationWindowMessage,

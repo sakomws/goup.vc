@@ -29,3 +29,18 @@
     <option value="{{ section }}" {% if active -%} selected {% endif -%}>{{ label }}</option>
   {% endmacro tab_option -%}
   {# End event form tab option -#}
+
+  {# Warning shown while registration has no ticket inventory. -#}
+  {% macro no_tickets_warning(message, hidden = false, show_action = true) -%}
+    <div data-no-tickets-warning
+         role="note"
+         class="{% if hidden %}hidden {% endif %}flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm/6 text-amber-900">
+      <p class="min-w-0 flex-1 break-words">{{ message }}</p>
+      {% if show_action -%}
+        <button type="button"
+                data-section-jump="payments"
+                data-section-jump-focus="#add-ticket-type-button"
+                class="btn-primary-outline btn-mini h-7! shrink-0 whitespace-nowrap">Set up tickets</button>
+      {% endif -%}
+    </div>
+  {% endmacro no_tickets_warning -%}

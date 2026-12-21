@@ -1011,6 +1011,43 @@ pub(crate) async fn publish(
     ))
 }
 
+/// Requeues a failed event automatic meeting sync.
+#[instrument(skip_all, err)]
+pub(crate) async fn retry_meeting_sync(
+    SelectedGroupId(group_id): SelectedGroupId,
+    State(db): State<DynDB>,
+    State(meetings_cfg): State<Option<MeetingsConfig>>,
+    Path(event_id): Path<Uuid>,
+) -> Result<impl IntoResponse, HandlerError> {
+    if !meetings_cfg.as_ref().is_some_and(MeetingsConfig::meetings_enabled) {
+        return Err(HandlerError::Database(
+            "automatic meetings are not enabled".to_string(),
+        ));
+    }
+
+    db.retry_event_meeting_sync(group_id, event_id, None).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Requeues a failed session automatic meeting sync.
+#[instrument(skip_all, err)]
+pub(crate) async fn retry_session_meeting_sync(
+    SelectedGroupId(group_id): SelectedGroupId,
+    State(db): State<DynDB>,
+    State(meetings_cfg): State<Option<MeetingsConfig>>,
+    Path((event_id, session_id)): Path<(Uuid, Uuid)>,
+) -> Result<impl IntoResponse, HandlerError> {
+    if !meetings_cfg.as_ref().is_some_and(MeetingsConfig::meetings_enabled) {
+        return Err(HandlerError::Database(
+            "automatic meetings are not enabled".to_string(),
+        ));
+    }
+
+    db.retry_event_meeting_sync(group_id, event_id, Some(session_id))
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 /// Unpublishes an event (sets published=false and clears publication metadata).
 #[instrument(skip_all, err)]
 pub(crate) async fn unpublish(

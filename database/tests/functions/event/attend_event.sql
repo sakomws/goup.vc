@@ -3,7 +3,7 @@
 -- ============================================================================
 
 begin;
-select plan(58);
+select plan(59);
 
 -- ============================================================================
 -- VARIABLES
@@ -634,6 +634,35 @@ insert into event (
     true
 );
 
+-- Every registration fixture starts with a valid free ticket type. Individual
+-- tests can remove it to exercise the pre-ticketing publication state.
+with inserted_ticket_types as (
+    insert into event_ticket_type (
+        event_ticket_type_id,
+        event_id,
+        "order",
+        seats_total,
+        title
+    )
+    select
+        gen_random_uuid(),
+        e.event_id,
+        1,
+        coalesce(e.capacity, 100000),
+        'General admission'
+    from event e
+    join "group" g on g.group_id = e.group_id
+    where g.alliance_id in (:'allianceID', :'questionsAllianceID')
+    returning event_ticket_type_id
+)
+insert into event_ticket_price_window (
+    event_ticket_price_window_id,
+    amount_minor,
+    event_ticket_type_id
+)
+select gen_random_uuid(), 0, event_ticket_type_id
+from inserted_ticket_types;
+
 -- Event attendees
 insert into event_attendee (event_id, user_id, status)
 values
@@ -757,6 +786,20 @@ select results_eq(
     $$, :'eventReactivationID', :'user10ID'),
     $$ values (null::timestamptz, null::uuid, 'confirmed'::text) $$,
     'Should clear canceled attendance metadata after the new RSVP'
+);
+
+-- Should register a normal attendee when capacity allows
+select throws_ok(
+    format($$
+        do $test$
+        begin
+            delete from event_ticket_type where event_id = %L::uuid;
+            perform attend_event(%L::uuid, %L::uuid, %L::uuid);
+        end
+        $test$
+    $$, :'eventOKID', :'allianceID', :'eventOKID', :'user1ID'),
+    'event registration is not open',
+    'Rejects registration while a published event has no ticket types'
 );
 
 -- Should register a normal attendee when capacity allows
