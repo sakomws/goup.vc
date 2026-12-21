@@ -8,6 +8,7 @@
 
 use std::{
     collections::{HashMap, HashSet},
+    net::SocketAddr,
     path::PathBuf,
 };
 
@@ -34,6 +35,8 @@ pub struct Config {
     pub images: ImageStorageConfig,
     /// Logging configuration.
     pub log: LogConfig,
+    /// Optional internal Prometheus metrics listener.
+    pub metrics: Option<MetricsConfig>,
     /// HTTP server configuration.
     pub server: HttpServerConfig,
 
@@ -104,8 +107,39 @@ impl Config {
             integrations_cfg.validate()?;
         }
 
+        if let Some(metrics_cfg) = &self.metrics
+            && metrics_addr_conflicts_with_server_addr(&self.server.addr, metrics_cfg.addr)
+        {
+            bail!("metrics.addr cannot conflict with server.addr");
+        }
+
         Ok(())
     }
+}
+
+/// Configuration for the optional internal Prometheus listener.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct MetricsConfig {
+    /// Socket address serving the internal `/metrics` endpoint.
+    pub addr: SocketAddr,
+}
+
+fn metrics_addr_conflicts_with_server_addr(server_addr: &str, metrics_addr: SocketAddr) -> bool {
+    if metrics_addr.port() == 0 {
+        return false;
+    }
+    if let Ok(server_addr) = server_addr.parse::<SocketAddr>() {
+        return server_addr.port() == metrics_addr.port()
+            && (server_addr.ip() == metrics_addr.ip()
+                || server_addr.ip().is_unspecified()
+                || metrics_addr.ip().is_unspecified()
+                || (server_addr.ip().is_loopback() && metrics_addr.ip().is_loopback()));
+    }
+    server_addr
+        .rsplit_once(':')
+        .and_then(|(_, port)| port.parse::<u16>().ok())
+        .is_some_and(|port| port == metrics_addr.port())
 }
 
 /// Configuration for external partner integrations.
@@ -687,7 +721,28 @@ pub struct OidcProviderConfig {
 
 #[cfg(test)]
 mod tests {
-    use super::{RecordingPublishingYouTubeConfig, YouTubeVideoVisibility};
+    use std::net::SocketAddr;
+
+    use super::{
+        RecordingPublishingYouTubeConfig, YouTubeVideoVisibility,
+        metrics_addr_conflicts_with_server_addr,
+    };
+
+    #[test]
+    fn metrics_listener_rejects_overlapping_public_address() {
+        assert!(metrics_addr_conflicts_with_server_addr(
+            "0.0.0.0:9000",
+            "127.0.0.1:9000".parse::<SocketAddr>().unwrap()
+        ));
+    }
+
+    #[test]
+    fn metrics_listener_accepts_distinct_port() {
+        assert!(!metrics_addr_conflicts_with_server_addr(
+            "0.0.0.0:9000",
+            "127.0.0.1:9090".parse::<SocketAddr>().unwrap()
+        ));
+    }
 
     #[test]
     fn youtube_publishing_validation_skips_disabled_config() {

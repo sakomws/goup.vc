@@ -12,13 +12,13 @@ mod tests;
 use std::{
     collections::HashMap,
     sync::LazyLock,
-    time::{Duration, Instant},
+    time::{Duration, Instant as StdInstant},
 };
 
 use anyhow::Result;
 use axum::{
     Router,
-    extract::{DefaultBodyLimit, FromRef, Request, State as AxumState},
+    extract::{DefaultBodyLimit, FromRef, MatchedPath, Request, State as AxumState},
     http::{
         HeaderName, HeaderValue, Method, StatusCode, Uri,
         header::{CACHE_CONTROL, CONTENT_TYPE, HOST, VARY},
@@ -63,7 +63,7 @@ const CUSTOM_DOMAIN_CACHE_MAX_ENTRIES: usize = 1024;
 
 #[derive(Clone)]
 struct CachedCustomDomain {
-    expires_at: Instant,
+    expires_at: StdInstant,
     target: Option<CustomDomainTarget>,
 }
 
@@ -615,6 +615,8 @@ pub(crate) async fn setup(
     router = router
         .layer(MessagesManagerLayer)
         .layer(auth_layer)
+        // Keep liveness outside session loading so it cannot touch PostgreSQL.
+        .route("/livez", get(livez))
         .layer(ServiceBuilder::new().layer(TraceLayer::new_for_http()))
         .route("/static/{*file}", get(static_handler))
         .layer(SetResponseHeaderLayer::if_not_present(
@@ -630,7 +632,8 @@ pub(crate) async fn setup(
             route_custom_domains,
         ))
         .layer(middleware::from_fn(add_agent_discovery_links))
-        .layer(middleware::from_fn(refresh_stale_clients));
+        .layer(middleware::from_fn(refresh_stale_clients))
+        .layer(middleware::from_fn(record_http_metrics));
 
     Ok(router.with_state(state))
 }
@@ -665,6 +668,12 @@ async fn favicon(AxumState(db): AxumState<DynDB>) -> impl IntoResponse {
 /// Returns 200 OK for monitoring and load balancer health checks.
 #[instrument(skip_all)]
 async fn health_check() -> impl IntoResponse {
+    StatusCode::OK
+}
+
+/// DB-free process liveness probe.
+#[instrument(skip_all)]
+async fn livez() -> impl IntoResponse {
     StatusCode::OK
 }
 
@@ -708,13 +717,13 @@ async fn static_handler(uri: Uri) -> impl IntoResponse {
 
 async fn cached_custom_domain(db: &DynDB, hostname: &str) -> Result<Option<CustomDomainTarget>> {
     if let Some(entry) = CUSTOM_DOMAIN_CACHE.read().await.get(hostname)
-        && entry.expires_at > Instant::now()
+        && entry.expires_at > StdInstant::now()
     {
         return Ok(entry.target.clone());
     }
 
     let target = db.resolve_active_custom_domain(hostname).await?;
-    let now = Instant::now();
+    let now = StdInstant::now();
     let mut cache = CUSTOM_DOMAIN_CACHE.write().await;
     cache.retain(|_, entry| entry.expires_at > now);
     if cache.len() >= CUSTOM_DOMAIN_CACHE_MAX_ENTRIES
@@ -790,7 +799,7 @@ async fn route_custom_domains(
 
     if matches!(
         request.uri().path(),
-        "/health-check" | "/robots.txt" | "/favicon.ico"
+        "/health-check" | "/livez" | "/robots.txt" | "/favicon.ico"
     ) {
         return next.run(request).await;
     }
@@ -875,6 +884,22 @@ async fn refresh_stale_clients(request: Request, next: Next) -> impl IntoRespons
     let mut response = next.run(request).await.into_response();
     insert_commit_sha_header(response.headers_mut());
 
+    response
+}
+
+/// Records bounded HTTP request metrics using Axum route templates.
+async fn record_http_metrics(request: Request, next: Next) -> Response {
+    if !crate::metrics::is_enabled() {
+        return next.run(request).await;
+    }
+    let method = request.method().clone();
+    let path = request
+        .extensions()
+        .get::<MatchedPath>()
+        .map_or_else(|| "fallback".to_string(), |path| path.as_str().to_string());
+    let started_at = StdInstant::now();
+    let response = next.run(request).await;
+    crate::metrics::record_http_request(&method, path, response.status(), started_at.elapsed());
     response
 }
 

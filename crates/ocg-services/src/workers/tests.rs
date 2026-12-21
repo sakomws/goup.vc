@@ -10,7 +10,7 @@ use std::{
 use tokio::{sync::Notify, time::timeout};
 use tokio_util::sync::CancellationToken;
 
-use super::{WorkerIteration, run_worker};
+use super::{BackgroundTasks, WorkerExit, WorkerIteration, run_worker};
 
 #[tokio::test]
 async fn test_run_worker_cancellation_before_first_iteration() {
@@ -189,4 +189,32 @@ async fn test_run_worker_pause_waits_for_complete_duration() {
     tokio::time::advance(Duration::from_secs(1)).await;
     worker_task.await.expect("worker driver to stop cleanly");
     assert_eq!(call_count.load(Ordering::SeqCst), 2);
+}
+
+#[tokio::test]
+async fn background_tasks_records_early_return() {
+    let tasks = BackgroundTasks::new(Duration::from_secs(1));
+    let registry = tasks.registry();
+    tasks.spawn("goup-worker", async {});
+    tokio::task::yield_now().await;
+    tokio::task::yield_now().await;
+
+    let status = registry.snapshot().remove("goup-worker").unwrap();
+    assert_eq!(status.running, 0);
+    assert_eq!(status.unexpected_exits, vec![WorkerExit::ReturnedEarly]);
+    tasks.shutdown().await;
+}
+
+#[tokio::test]
+async fn background_tasks_preserves_same_name_instances() {
+    let tasks = BackgroundTasks::new(Duration::from_secs(1));
+    let registry = tasks.registry();
+    let gate = Arc::new(Notify::new());
+    for _ in 0..2 {
+        let gate = gate.clone();
+        tasks.spawn("goup-queue", async move { gate.notified().await });
+    }
+
+    assert_eq!(registry.snapshot()["goup-queue"].running, 2);
+    tasks.shutdown().await;
 }

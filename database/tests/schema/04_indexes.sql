@@ -3,11 +3,23 @@
 -- ============================================================================
 
 begin;
-select plan(83);
+select plan(85);
 
 -- ============================================================================
 -- TESTS
 -- ============================================================================
+
+select has_index(
+    'badge_award_job',
+    'badge_award_job_unfinished_idx',
+    'badge award jobs should have an unfinished queue-health index'
+);
+
+select has_index(
+    'notification',
+    'notification_dead_letter_idx',
+    'notifications should have a dead-letter queue-health index'
+);
 
 -- Test: attachment indexes should match expected
 select indexes_are('attachment', array[
@@ -445,6 +457,7 @@ select indexes_are('meeting_provider', array[
 -- Test: notification indexes should match expected
 select indexes_are('notification', array[
     'notification_pkey',
+    'notification_dead_letter_idx',
     'notification_delivery_claimed_at_idx',
     'notification_kind_idx',
     'notification_not_processed_idx',
