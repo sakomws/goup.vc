@@ -243,6 +243,7 @@ pub(crate) fn build_test_recorder() -> metrics_exporter_prometheus::PrometheusRe
 }
 
 /// Initializes the activity tracker drop counters so zero-valued series exist at startup.
+#[allow(dead_code)] // Wired by the follow-up worker supervision port.
 pub(crate) fn init_activity_tracker_metrics() {
     counter!(METRIC_ACTIVITY_TRACKER_DROPS_TOTAL, "kind" => "event").increment(0);
     counter!(METRIC_ACTIVITY_TRACKER_DROPS_TOTAL, "kind" => "utm_attribution").increment(0);
@@ -261,11 +262,13 @@ pub(crate) fn is_enabled() -> bool {
 }
 
 /// Records one dropped activity tracker event.
+#[allow(dead_code)] // Wired by the follow-up worker supervision port.
 pub(crate) fn record_activity_tracker_dropped_event() {
     counter!(METRIC_ACTIVITY_TRACKER_DROPS_TOTAL, "kind" => "event").increment(1);
 }
 
 /// Records one dropped activity tracker UTM attribution.
+#[allow(dead_code)] // Wired by the follow-up worker supervision port.
 pub(crate) fn record_activity_tracker_dropped_utm_attribution() {
     counter!(METRIC_ACTIVITY_TRACKER_DROPS_TOTAL, "kind" => "utm_attribution").increment(1);
 }
@@ -312,6 +315,7 @@ pub(crate) fn record_http_request(
 }
 
 /// Records one rate-limit verdict under the named limit.
+#[allow(dead_code)] // Wired when the independent rate-limit port lands.
 pub(crate) fn record_rate_limit_verdict(limit: &'static str, verdict: &'static str) {
     // Skip dynamic label-key construction when no metrics recorder is installed
     if !is_enabled() {
@@ -327,11 +331,13 @@ pub(crate) fn record_rate_limit_verdict(limit: &'static str, verdict: &'static s
 }
 
 /// Records a background worker that returned before shutdown was requested.
+#[allow(dead_code)] // Wired by the follow-up worker supervision port.
 pub(crate) fn record_worker_early_return(worker: &'static str) {
     counter!(METRIC_WORKER_EARLY_RETURNS_TOTAL, "worker" => worker).increment(1);
 }
 
 /// Records a background worker panic.
+#[allow(dead_code)] // Wired by the follow-up worker supervision port.
 pub(crate) fn record_worker_panic(worker: &'static str) {
     counter!(METRIC_WORKER_PANICS_TOTAL, "worker" => worker).increment(1);
 }

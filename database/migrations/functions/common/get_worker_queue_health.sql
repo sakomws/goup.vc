@@ -2,18 +2,15 @@
 create or replace function get_worker_queue_health()
 returns json as $$
     with
-        -- Summarize the durable badge award job queue through its unfinished partial index
+        -- GOUP does not include the upstream badge award worker, but keep a
+        -- stable zero-valued payload for dashboard and metric compatibility.
         badge_award_jobs as (
             select
-                count(*) filter (where baj.status = 'failed')::bigint as failed,
-                count(*) filter (where baj.status = 'pending')::bigint as pending,
-                count(*) filter (where baj.status = 'processing')::bigint as processing,
+                0::bigint as failed,
+                0::bigint as pending,
+                0::bigint as processing,
                 0::bigint as unknown,
-                floor(extract(
-                    epoch from current_timestamp - min(baj.created_at) filter (where baj.status = 'pending')
-                ))::bigint as oldest_pending_age_secs
-            from badge_award_job baj
-            where baj.status <> 'completed'
+                null::bigint as oldest_pending_age_secs
         ),
         -- Summarize overdue enrollment holds waiting for reconciliation
         enrollment as (
