@@ -1,11 +1,18 @@
-use std::{collections::HashMap, sync::Arc};
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 
 use anyhow::anyhow;
+use axum::{Form, Json, Router, http::StatusCode, routing::post};
 use axum_login::AuthUser;
 use chrono::{Duration as ChronoDuration, Utc};
 use oauth2::reqwest as oauth2_reqwest;
 use openidconnect as oidc;
-use password_auth::generate_hash;
+use password_auth::{VerifyError, generate_hash, is_hash_obsolete};
+use serde_json::json;
+use tokio::{net::TcpListener, sync::oneshot, time::timeout};
 use uuid::Uuid;
 
 use crate::{
@@ -91,6 +98,7 @@ async fn authenticate_maps_oauth2_backend_error_to_auth_error() {
         &backend,
         Credentials::OAuth2(OAuth2Credentials {
             code: "code".to_string(),
+            pkce_verifier: oauth2::PkceCodeVerifier::new("verifier".to_string()),
             provider: OAuth2Provider::GitHub,
         }),
     )
@@ -115,6 +123,7 @@ async fn authenticate_maps_oidc_backend_error_to_auth_error() {
         Credentials::Oidc(OidcCredentials {
             code: "code".to_string(),
             nonce: oidc::Nonce::new("nonce".to_string()),
+            pkce_verifier: oidc::PkceCodeVerifier::new("verifier".to_string()),
             provider: OidcProvider::LinkedIn,
         }),
     )
@@ -137,6 +146,7 @@ async fn authenticate_oauth2_returns_error_when_provider_missing() {
     let result = backend
         .authenticate_oauth2(OAuth2Credentials {
             code: "code".to_string(),
+            pkce_verifier: oauth2::PkceCodeVerifier::new("verifier".to_string()),
             provider: OAuth2Provider::GitHub,
         })
         .await;
@@ -157,6 +167,7 @@ async fn authenticate_oidc_returns_error_when_provider_missing() {
         .authenticate_oidc(OidcCredentials {
             code: "code".to_string(),
             nonce: oidc::Nonce::new("nonce".to_string()),
+            pkce_verifier: oidc::PkceCodeVerifier::new("verifier".to_string()),
             provider: OidcProvider::LinkedIn,
         })
         .await;
@@ -164,6 +175,93 @@ async fn authenticate_oidc_returns_error_when_provider_missing() {
     // Check result
     assert!(result.is_err());
     assert!(result.unwrap_err().to_string().contains("oidc provider not found"));
+}
+
+#[tokio::test]
+async fn authenticate_oauth2_sends_pkce_verifier_in_token_exchange() {
+    let (token_url, body_rx) = spawn_token_capture_server().await;
+    let client = oauth2::basic::BasicClient::new(oauth2::ClientId::new("client-id".to_string()))
+        .set_client_secret(oauth2::ClientSecret::new("client-secret".to_string()))
+        .set_auth_uri(oauth2::AuthUrl::new("https://example.test/authorize".to_string()).unwrap())
+        .set_token_uri(oauth2::TokenUrl::new(token_url).unwrap());
+    let mut backend = authn_backend(Arc::new(MockDB::new()));
+    backend.oauth2_providers.insert(
+        OAuth2Provider::GitHub,
+        Arc::new(OAuth2ProviderDetails {
+            client,
+            scopes: vec![],
+        }),
+    );
+
+    let _ = backend
+        .authenticate_oauth2(OAuth2Credentials {
+            code: "test-code".to_string(),
+            pkce_verifier: oauth2::PkceCodeVerifier::new("test-pkce-verifier".to_string()),
+            provider: OAuth2Provider::GitHub,
+        })
+        .await
+        .unwrap_err();
+
+    let params = timeout(Duration::from_secs(5), body_rx)
+        .await
+        .expect("token endpoint should receive request")
+        .expect("token request should be captured");
+    assert_eq!(params.get("code").map(String::as_str), Some("test-code"));
+    assert_eq!(
+        params.get("code_verifier").map(String::as_str),
+        Some("test-pkce-verifier")
+    );
+}
+
+#[tokio::test]
+async fn authenticate_oidc_sends_pkce_verifier_in_token_exchange() {
+    let (token_url, body_rx) = spawn_token_capture_server().await;
+    let metadata = oidc::core::CoreProviderMetadata::new(
+        oidc::IssuerUrl::new("https://issuer.example".to_string()).unwrap(),
+        oidc::AuthUrl::new("https://issuer.example/authorize".to_string()).unwrap(),
+        oidc::JsonWebKeySetUrl::new("https://issuer.example/jwks".to_string()).unwrap(),
+        vec![oidc::ResponseTypes::new(vec![
+            oidc::core::CoreResponseType::Code,
+        ])],
+        vec![oidc::core::CoreSubjectIdentifierType::Public],
+        vec![oidc::core::CoreJwsSigningAlgorithm::RsaSsaPkcs1V15Sha256],
+        oidc::EmptyAdditionalProviderMetadata::default(),
+    )
+    .set_token_endpoint(Some(oidc::TokenUrl::new(token_url).unwrap()))
+    .set_jwks(oidc::JsonWebKeySet::new(vec![]));
+    let client = oidc::core::CoreClient::from_provider_metadata(
+        metadata,
+        oidc::ClientId::new("client-id".to_string()),
+        Some(oidc::ClientSecret::new("client-secret".to_string())),
+    );
+    let mut backend = authn_backend(Arc::new(MockDB::new()));
+    backend.oidc_providers.insert(
+        OidcProvider::LinkedIn,
+        Arc::new(OidcProviderDetails {
+            client,
+            scopes: vec![],
+        }),
+    );
+
+    let _ = backend
+        .authenticate_oidc(OidcCredentials {
+            code: "test-code".to_string(),
+            nonce: oidc::Nonce::new("nonce".to_string()),
+            pkce_verifier: oidc::PkceCodeVerifier::new("test-pkce-verifier".to_string()),
+            provider: OidcProvider::LinkedIn,
+        })
+        .await
+        .unwrap_err();
+
+    let params = timeout(Duration::from_secs(5), body_rx)
+        .await
+        .expect("token endpoint should receive request")
+        .expect("token request should be captured");
+    assert_eq!(params.get("code").map(String::as_str), Some("test-code"));
+    assert_eq!(
+        params.get("code_verifier").map(String::as_str),
+        Some("test-pkce-verifier")
+    );
 }
 
 #[tokio::test]
@@ -245,6 +343,16 @@ async fn authenticate_password_returns_none_when_user_not_found() {
 
     // Check result
     assert!(result.is_none());
+}
+
+#[test]
+fn dummy_password_hash_matches_current_argon2_defaults() {
+    assert_eq!(is_hash_obsolete(DUMMY_PASSWORD_HASH), Ok(false));
+    assert!(verify_password("ocg-dummy-password", DUMMY_PASSWORD_HASH).is_ok());
+    assert!(matches!(
+        verify_password("other-password", DUMMY_PASSWORD_HASH),
+        Err(VerifyError::PasswordInvalid)
+    ));
 }
 
 #[tokio::test]
@@ -743,7 +851,12 @@ fn user_summary_from_linkedin_id_token_claims_rejects_missing_email_verified() {
 
     // Check result
     assert!(result.is_err());
-    assert!(result.unwrap_err().to_string().contains("email not verified"));
+    assert!(
+        result
+            .unwrap_err()
+            .to_string()
+            .contains(EXTERNAL_AUTH_OIDC_EMAIL_NOT_VERIFIED_ERROR)
+    );
 }
 
 #[test]
@@ -761,7 +874,12 @@ fn user_summary_from_linkedin_id_token_claims_rejects_unverified_email() {
 
     // Check result
     assert!(result.is_err());
-    assert!(result.unwrap_err().to_string().contains("email not verified"));
+    assert!(
+        result
+            .unwrap_err()
+            .to_string()
+            .contains(EXTERNAL_AUTH_OIDC_EMAIL_NOT_VERIFIED_ERROR)
+    );
 }
 
 #[test]
@@ -889,4 +1007,31 @@ fn sample_linkedin_user_provider() -> UserProvider {
             subject: "test-user-linkedin-subject".to_string(),
         }),
     }
+}
+
+async fn spawn_token_capture_server() -> (String, oneshot::Receiver<HashMap<String, String>>) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let (body_tx, body_rx) = oneshot::channel();
+    let body_tx = Arc::new(Mutex::new(Some(body_tx)));
+    let router = Router::new().route(
+        "/token",
+        post(move |Form(params): Form<HashMap<String, String>>| {
+            let body_tx = Arc::clone(&body_tx);
+            async move {
+                if let Some(tx) = body_tx.lock().unwrap().take() {
+                    let _ = tx.send(params);
+                }
+                (
+                    StatusCode::BAD_REQUEST,
+                    Json(json!({ "error": "invalid_grant" })),
+                )
+            }
+        }),
+    );
+    tokio::spawn(async move {
+        axum::serve(listener, router).await.unwrap();
+    });
+
+    (format!("http://{addr}/token"), body_rx)
 }
