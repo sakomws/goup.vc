@@ -10,7 +10,64 @@ use std::{
 use tokio::{sync::Notify, time::timeout};
 use tokio_util::sync::CancellationToken;
 
-use super::{BackgroundTasks, WorkerExit, WorkerIteration, run_worker};
+use super::{BackgroundTasks, RestartPolicy, WorkerExit, WorkerIteration, run_worker};
+
+#[tokio::test(start_paused = true)]
+async fn background_tasks_restarts_panicked_worker() {
+    let tasks = BackgroundTasks::new(Duration::from_secs(5));
+    let cancellation_token = tasks.cancellation_token();
+    let starts = Arc::new(AtomicUsize::new(0));
+    let starts_for_worker = starts.clone();
+    tasks.spawn("goup-restart", move || {
+        let cancellation_token = cancellation_token.clone();
+        let starts = starts_for_worker.clone();
+        async move {
+            if starts.fetch_add(1, Ordering::SeqCst) == 0 {
+                panic!("transient panic");
+            }
+            cancellation_token.cancelled().await;
+        }
+    });
+    let registry = tasks.registry();
+
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    assert_eq!(starts.load(Ordering::SeqCst), 2);
+    let status = &registry.snapshot()["goup-restart"];
+    assert_eq!(status.running, 1);
+    assert_eq!(status.exhausted, 0);
+    assert_eq!(status.unexpected_exits_total, 1);
+    assert_eq!(
+        status.unexpected_exits,
+        vec![WorkerExit::Panicked("transient panic".to_string())]
+    );
+    tasks.shutdown().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn background_tasks_exhausts_restart_budget() {
+    let policy = RestartPolicy {
+        base_backoff: Duration::from_secs(1),
+        max_backoff: Duration::from_secs(2),
+        max_restarts: 2,
+        stable_window: Duration::from_secs(60),
+    };
+    let tasks = BackgroundTasks::with_restart_policy(Duration::from_secs(5), policy);
+    let starts = Arc::new(AtomicUsize::new(0));
+    let starts_for_worker = starts.clone();
+    tasks.spawn("goup-exhausted", move || {
+        starts_for_worker.fetch_add(1, Ordering::SeqCst);
+        async { panic!("persistent panic") }
+    });
+    let registry = tasks.registry();
+
+    tokio::time::sleep(Duration::from_secs(10)).await;
+    let status = &registry.snapshot()["goup-exhausted"];
+    assert_eq!(starts.load(Ordering::SeqCst), 3);
+    assert_eq!(status.running, 0);
+    assert_eq!(status.exhausted, 1);
+    assert_eq!(status.unexpected_exits_total, 3);
+    tasks.shutdown().await;
+}
 
 #[tokio::test]
 async fn test_run_worker_cancellation_before_first_iteration() {
@@ -195,7 +252,7 @@ async fn test_run_worker_pause_waits_for_complete_duration() {
 async fn background_tasks_records_early_return() {
     let tasks = BackgroundTasks::new(Duration::from_secs(1));
     let registry = tasks.registry();
-    tasks.spawn("goup-worker", async {});
+    tasks.spawn("goup-worker", || async {});
     tokio::task::yield_now().await;
     tokio::task::yield_now().await;
 
@@ -212,7 +269,10 @@ async fn background_tasks_preserves_same_name_instances() {
     let gate = Arc::new(Notify::new());
     for _ in 0..2 {
         let gate = gate.clone();
-        tasks.spawn("goup-queue", async move { gate.notified().await });
+        tasks.spawn("goup-queue", move || {
+            let gate = gate.clone();
+            async move { gate.notified().await }
+        });
     }
 
     assert_eq!(registry.snapshot()["goup-queue"].running, 2);

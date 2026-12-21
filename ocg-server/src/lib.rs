@@ -67,7 +67,7 @@ use crate::{
         },
         realtime::{DiscoveryRealtime, configure as configure_discovery_realtime},
         recording_publishing::RecordingPublishingManager,
-        workers::BackgroundTasks,
+        workers::{BackgroundTasks, WorkerExit, WorkerObserver, WorkerStatus},
     },
     types::permissions::GroupPermission,
 };
@@ -108,6 +108,23 @@ struct Args {
     config_file: Option<PathBuf>,
 }
 
+/// Bridges crate-level worker supervision into the server's Prometheus recorder.
+struct MetricsWorkerObserver;
+
+impl WorkerObserver for MetricsWorkerObserver {
+    fn record_exit(&self, name: &'static str, exit: &WorkerExit) {
+        match exit {
+            WorkerExit::Panicked(_) => metrics::record_worker_panic(name),
+            WorkerExit::ReturnedEarly => metrics::record_worker_early_return(name),
+            WorkerExit::Stopped => {}
+        }
+    }
+
+    fn record_status(&self, name: &'static str, status: &WorkerStatus) {
+        metrics::record_worker_registered(name, status.running, status.exhausted);
+    }
+}
+
 /// Main entry point for the application.
 #[allow(clippy::missing_errors_doc)]
 pub async fn run() -> Result<()> {
@@ -132,7 +149,10 @@ pub async fn run() -> Result<()> {
     }
 
     // Setup shared worker coordination and core infrastructure
-    let background_tasks = BackgroundTasks::new(std::time::Duration::from_secs(30));
+    let background_tasks = BackgroundTasks::new_with_observer(
+        std::time::Duration::from_secs(30),
+        Arc::new(MetricsWorkerObserver),
+    );
     let db = setup_db(&cfg)?;
     let metrics_server = if let Some(metrics_cfg) = &cfg.metrics {
         let metrics_db = db.clone();
@@ -176,8 +196,7 @@ pub async fn run() -> Result<()> {
         notifications_manager.clone(),
         payments_provider.as_ref(),
         cfg.server.clone(),
-        background_tasks.task_tracker(),
-        background_tasks.cancellation_token_ref(),
+        &background_tasks,
     );
     start_queue_health_reporter(db.clone(), &background_tasks);
     let payments_manager = setup_payments_manager(
@@ -315,13 +334,7 @@ fn start_event_discovery_worker(
         .as_ref()
         .and_then(|integrations| integrations.you_com.clone())
     {
-        services::event_discovery::start(
-            you_com_cfg,
-            db,
-            realtime,
-            background_tasks.task_tracker(),
-            background_tasks.cancellation_token_ref(),
-        );
+        services::event_discovery::start(you_com_cfg, db, realtime, background_tasks);
     }
 }
 
@@ -337,13 +350,7 @@ fn start_job_discovery_worker(
         .as_ref()
         .and_then(|integrations| integrations.you_com.clone())
     {
-        services::job_discovery::start(
-            you_com_cfg,
-            db,
-            realtime,
-            background_tasks.task_tracker(),
-            background_tasks.cancellation_token_ref(),
-        );
+        services::job_discovery::start(you_com_cfg, db, realtime, background_tasks);
     }
 }
 
@@ -380,8 +387,7 @@ fn start_meetings_workers(cfg: &Config, db: Arc<PgDB>, background_tasks: &Backgr
             cfg.meetings
                 .as_ref()
                 .and_then(|meetings_cfg| meetings_cfg.zoom.clone()),
-            background_tasks.task_tracker(),
-            background_tasks.cancellation_token_ref(),
+            background_tasks,
         );
     }
 }
@@ -397,12 +403,7 @@ fn start_recording_publishing_workers(
         && youtube_cfg.enabled
     {
         let dyn_db: DynDB = db.clone();
-        RecordingPublishingManager::new(
-            &dyn_db,
-            youtube_cfg,
-            background_tasks.task_tracker(),
-            background_tasks.cancellation_token_ref(),
-        );
+        RecordingPublishingManager::new(&dyn_db, youtube_cfg, background_tasks);
     }
 }
 
@@ -420,8 +421,7 @@ fn setup_notifications_manager(
         &cfg.email,
         &cfg.server.base_url,
         &email_sender,
-        background_tasks.task_tracker(),
-        background_tasks.cancellation_token_ref(),
+        background_tasks,
     )))
 }
 
@@ -445,31 +445,27 @@ fn setup_activity_tracker(
     db: Arc<PgDB>,
     background_tasks: &BackgroundTasks,
 ) -> Arc<ActivityTrackerDB> {
-    Arc::new(ActivityTrackerDB::new(
-        db,
-        background_tasks.task_tracker(),
-        background_tasks.cancellation_token_ref(),
-    ))
+    Arc::new(ActivityTrackerDB::new(db, background_tasks))
 }
 
 /// Starts periodic queue backlog and named-worker telemetry.
 fn start_queue_health_reporter(db: Arc<PgDB>, background_tasks: &BackgroundTasks) {
     let cancellation_token = background_tasks.cancellation_token();
-    let registry = background_tasks.registry();
-    background_tasks.spawn("queue-health", async move {
-        let mut interval = tokio::time::interval(std::time::Duration::from_mins(5));
-        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-        loop {
-            tokio::select! {
-                biased;
-                () = cancellation_token.cancelled() => break,
-                _ = interval.tick() => {
-                    match db.get_worker_queue_health().await {
-                        Ok(health) => metrics::record_worker_queue_health(&health),
-                        Err(error) => error!(%error, "error reading worker queue health"),
-                    }
-                    for (worker, status) in registry.snapshot() {
-                        metrics::record_worker_registered(worker, status.running);
+    background_tasks.spawn("queue-health", move || {
+        let cancellation_token = cancellation_token.clone();
+        let db = db.clone();
+        async move {
+            let mut interval = tokio::time::interval(std::time::Duration::from_mins(5));
+            interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+            loop {
+                tokio::select! {
+                    biased;
+                    () = cancellation_token.cancelled() => break,
+                    _ = interval.tick() => {
+                        match db.get_worker_queue_health().await {
+                            Ok(health) => metrics::record_worker_queue_health(&health),
+                            Err(error) => error!(%error, "error reading worker queue health"),
+                        }
                     }
                 }
             }

@@ -4,12 +4,13 @@ use std::{future::Future, time::Duration};
 
 use anyhow::{Context, Result, anyhow};
 use tokio::time::sleep;
-use tokio_util::{sync::CancellationToken, task::TaskTracker};
+use tokio_util::sync::CancellationToken;
 use tracing::{error, instrument, warn};
 
 use ocg_core::config::HttpServerConfig;
 use ocg_db::{DynDB, payments::ClaimedEventPurchaseRefund};
 use crate::notifications::DynNotificationsManager;
+use crate::workers::BackgroundTasks;
 
 use super::{
     DynPaymentsProvider, FindRefundInput, RefundPaymentInput,
@@ -37,33 +38,38 @@ pub fn start_refund_workers(
     notifications_manager: DynNotificationsManager,
     payments_provider: Option<&DynPaymentsProvider>,
     server_cfg: HttpServerConfig,
-    task_tracker: &TaskTracker,
-    cancellation_token: &CancellationToken,
+    background_tasks: &BackgroundTasks,
 ) {
     let notification_composer =
         PaymentsNotificationComposer::new(db.clone(), notifications_manager, server_cfg);
 
     // Start provider workers even when this deployment has no configured provider
     for _ in 0..NUM_REFUND_WORKERS {
-        let worker = RefundWorker {
-            cancellation_token: cancellation_token.clone(),
-            db: db.clone(),
-            notification_composer: notification_composer.clone(),
-            payments_provider: payments_provider.cloned(),
-        };
-        task_tracker.spawn(async move {
-            worker.run().await;
+        let cancellation_token = background_tasks.cancellation_token();
+        let db = db.clone();
+        let notification_composer = notification_composer.clone();
+        let payments_provider = payments_provider.cloned();
+        background_tasks.spawn("payments-refunds", move || {
+            let worker = RefundWorker {
+                cancellation_token: cancellation_token.clone(),
+                db: db.clone(),
+                notification_composer: notification_composer.clone(),
+                payments_provider: payments_provider.clone(),
+            };
+            async move { worker.run().await }
         });
     }
 
     // Start stale-claim recovery independently from provider configuration
     for _ in 0..NUM_REFUND_RECOVERY_WORKERS {
-        let worker = RefundRecoveryWorker {
-            cancellation_token: cancellation_token.clone(),
-            db: db.clone(),
-        };
-        task_tracker.spawn(async move {
-            worker.run().await;
+        let cancellation_token = background_tasks.cancellation_token();
+        let db = db.clone();
+        background_tasks.spawn("payments-refund-recovery", move || {
+            let worker = RefundRecoveryWorker {
+                cancellation_token: cancellation_token.clone(),
+                db: db.clone(),
+            };
+            async move { worker.run().await }
         });
     }
 }

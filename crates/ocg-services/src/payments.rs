@@ -27,18 +27,16 @@ pub fn start_payment_workers(
     notifications_manager: crate::notifications::DynNotificationsManager,
     payments_provider: Option<&DynPaymentsProvider>,
     server_cfg: ocg_core::config::HttpServerConfig,
-    task_tracker: &tokio_util::task::TaskTracker,
-    cancellation_token: &tokio_util::sync::CancellationToken,
+    background_tasks: &crate::workers::BackgroundTasks,
 ) {
     workers::payment_job::start(
         db,
         notifications_manager,
         payments_provider,
         server_cfg,
-        task_tracker,
-        cancellation_token,
+        background_tasks,
     );
-    workers::recovery::start(db, task_tracker, cancellation_token);
+    workers::recovery::start(db, background_tasks);
 }
 
 #[cfg(any(test, feature = "test-utils"))]

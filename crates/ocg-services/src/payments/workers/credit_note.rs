@@ -1,11 +1,11 @@
 //! Background processing for durable credit notes.
 
 use anyhow::Result;
-use tokio_util::{sync::CancellationToken, task::TaskTracker};
+use tokio_util::sync::CancellationToken;
 use tracing::{error, instrument, warn};
 
 use ocg_db::{DynDB, payments::ClaimedEventPurchaseCreditNote};
-use crate::workers::claim_loop::{self, ClaimLoopConfig};
+use crate::workers::{BackgroundTasks, claim_loop::{self, ClaimLoopConfig}};
 
 use super::super::{CreditNoteInput, DynPaymentsProvider};
 
@@ -19,19 +19,20 @@ const NUM_WORKERS: usize = 1;
 pub(in crate::payments) fn start(
     db: &DynDB,
     payments_provider: Option<&DynPaymentsProvider>,
-    task_tracker: &TaskTracker,
-    cancellation_token: &CancellationToken,
+    background_tasks: &BackgroundTasks,
 ) {
     // Start dedicated processors with shared graceful-shutdown coordination
     for _ in 0..NUM_WORKERS {
-        let worker = Worker {
-            cancellation_token: cancellation_token.clone(),
-            db: db.clone(),
-
-            payments_provider: payments_provider.cloned(),
-        };
-        task_tracker.spawn(async move {
-            worker.run().await;
+        let cancellation_token = background_tasks.cancellation_token();
+        let db = db.clone();
+        let payments_provider = payments_provider.cloned();
+        background_tasks.spawn("payments-credit-notes", move || {
+            let worker = Worker {
+                cancellation_token: cancellation_token.clone(),
+                db: db.clone(),
+                payments_provider: payments_provider.clone(),
+            };
+            async move { worker.run().await }
         });
     }
 }
