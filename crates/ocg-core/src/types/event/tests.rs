@@ -213,7 +213,19 @@ fn event_full_has_sellable_ticket_types_returns_false_when_no_tier_is_purchasabl
     };
 
     assert!(!event.has_sellable_ticket_types());
+    assert!(event.has_ticket_types());
     assert!(event.is_ticketed());
+}
+
+#[test]
+fn event_full_has_ticket_types_returns_false_for_empty_inventory() {
+    let event = EventFull {
+        ticket_types: Some(Vec::new()),
+        ..Default::default()
+    };
+
+    assert!(!event.has_ticket_types());
+    assert!(!event.is_ticketed());
 }
 
 #[test]

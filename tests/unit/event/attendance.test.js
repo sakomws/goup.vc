@@ -27,6 +27,7 @@ const renderAttendanceDom = ({
   waitlistEnabled = "false",
   attendeeMeetingAccessOpen = "false",
   canceled = "false",
+  hasTicketTypes = "true",
   availabilityUrl = "",
   attendeeApprovalRequired = "false",
   includeRegistrationQuestions = false,
@@ -41,6 +42,7 @@ const renderAttendanceDom = ({
       data-remaining-capacity="${remainingCapacity}"
       data-waitlist-enabled="${waitlistEnabled}"
       data-canceled="${canceled}"
+      data-has-ticket-types="${hasTicketTypes}"
       ${availabilityUrl ? `data-availability-url="${availabilityUrl}"` : ""}
       data-registration-window-open="${registrationWindowOpen}"
       ${
@@ -422,6 +424,21 @@ describe("event attendance", () => {
       signinButton.querySelector("[data-attendance-label]")?.textContent,
     ).to.equal("Attend event");
     expect(attendButton.classList.contains("hidden")).to.equal(true);
+  });
+
+  it("shows registration closed before ticket types are configured", () => {
+    const { attendButton, container, signinButton } = renderAttendanceDom({
+      hasTicketTypes: "false",
+    });
+
+    showSignedOutAttendanceState(container, getAttendanceMeta(container));
+
+    expect(signinButton.classList.contains("hidden")).to.equal(true);
+    expect(attendButton.classList.contains("hidden")).to.equal(false);
+    expect(attendButton.disabled).to.equal(true);
+    expect(
+      attendButton.querySelector("[data-attendance-label]")?.textContent,
+    ).to.equal("Registration not open");
   });
 
   it("keeps no-capacity events behind sign-in when signed out", () => {

@@ -56,12 +56,25 @@ begin
         raise exception 'ticket types with purchases cannot be removed; deactivate them instead' using errcode = 'OCG01';
     end if;
 
-    -- Prune omitted ticket types after integrity checks
-    delete from event_ticket_type
-    where event_id = p_event_id
-    and not (event_ticket_type_id = any(v_ticket_type_ids));
+    -- Do not clear an existing inventory while approval requests still depend
+    -- on the event's registration configuration.
+    if cardinality(v_ticket_type_ids) = 0
+       and exists (
+            select 1
+            from event_ticket_type ett
+            where ett.event_id = p_event_id
+       )
+       and exists (
+            select 1
+            from event_invitation_request eir
+            where eir.event_id = p_event_id
+            and eir.status = 'pending'
+       ) then
+        raise exception 'events with pending invitation requests must keep at least one ticket type' using errcode = 'OCG01';
+    end if;
 
-    -- Upsert provided ticket types and their price windows
+    -- Upsert provided ticket types before pruning omitted rows so replacing
+    -- every type never transiently clears the event's capacity.
     for v_ticket_type in
         select jsonb_array_elements(coalesce(p_ticket_types, '[]'::jsonb))
     loop
@@ -163,5 +176,10 @@ begin
                 updated_at = current_timestamp;
         end loop;
     end loop;
+
+    -- Prune omitted ticket types after replacements have been inserted
+    delete from event_ticket_type
+    where event_id = p_event_id
+    and not (event_ticket_type_id = any(v_ticket_type_ids));
 end;
 $$ language plpgsql;

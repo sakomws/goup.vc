@@ -187,6 +187,7 @@ const updateAvailabilityMeta = (container, availability) => {
   container.dataset.attendeeApprovalRequired = String(availability.attendee_approval_required === true);
   container.dataset.attendeeMeetingAccessOpen = String(availability.is_live === true);
   container.dataset.canceled = String(availability.canceled === true);
+  container.dataset.hasTicketTypes = String(availability.has_ticket_types === true);
   container.dataset.isPast = String(availability.is_past === true);
   container.dataset.isTicketed = String(availability.is_ticketed === true);
   container.dataset.registrationWindowOpen = String(availability.registration_window_open !== false);

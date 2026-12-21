@@ -8,25 +8,30 @@ create or replace function validate_event_ticketing_payload(
 returns void as $$
 declare
     v_amount_minor bigint;
+    v_has_ticket_types boolean := case
+        when jsonb_typeof(p_ticket_types) = 'array'
+        then jsonb_array_length(p_ticket_types) > 0
+        else false
+    end;
 begin
     -- Validate shared relationships between ticketing and event settings
-    if p_ticket_types is not null and p_waitlist_enabled = true then
+    if v_has_ticket_types and p_waitlist_enabled = true then
         raise exception 'waitlist cannot be enabled for ticketed events' using errcode = 'OCG01';
     end if;
 
-    if p_ticket_types is not null and p_payment_currency_code is null then
+    if v_has_ticket_types and p_payment_currency_code is null then
         raise exception 'ticketed events require payment_currency_code' using errcode = 'OCG01';
     end if;
 
-    if p_ticket_types is null and p_discount_codes is not null then
+    if not v_has_ticket_types and p_discount_codes is not null then
         raise exception 'discount_codes require ticket_types' using errcode = 'OCG01';
     end if;
 
-    if p_ticket_types is null and p_payment_currency_code is not null then
+    if not v_has_ticket_types and p_payment_currency_code is not null then
         raise exception 'payment_currency_code requires ticket_types' using errcode = 'OCG01';
     end if;
 
-    if p_ticket_types is not null and p_payment_currency_code is not null then
+    if v_has_ticket_types and p_payment_currency_code is not null then
         perform validate_payment_currency_code(p_payment_currency_code);
     end if;
 
@@ -34,7 +39,7 @@ begin
     perform validate_event_ticket_types_payload(p_ticket_types);
 
     -- Validate charge amount limits for every configured price window
-    if p_ticket_types is not null and p_payment_currency_code is not null then
+    if v_has_ticket_types and p_payment_currency_code is not null then
         for v_amount_minor in
             select (price_window->>'amount_minor')::bigint
             from jsonb_array_elements(p_ticket_types) as ticket_types(ticket_type)

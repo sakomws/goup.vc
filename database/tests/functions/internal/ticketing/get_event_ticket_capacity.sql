@@ -24,11 +24,11 @@ select is(
     'Should accept an omitted ticket types payload'
 );
 
--- Should return zero for an empty ticket types payload
+-- Should leave capacity unset for an empty ticket types payload
 select is(
     get_event_ticket_capacity('[]'::jsonb),
-    0,
-    'Should return zero for an empty ticket types payload'
+    null,
+    'Should leave capacity unset for an empty ticket types payload'
 );
 
 -- Should sum only non-negative seats across ticket types
