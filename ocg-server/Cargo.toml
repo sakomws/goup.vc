@@ -28,6 +28,7 @@ garde = { workspace = true }
 hex = { workspace = true }
 hmac = { workspace = true }
 image = { workspace = true }
+ipnet = { workspace = true }
 markdown = { workspace = true }
 mime_guess = { workspace = true }
 oauth2 = { workspace = true }

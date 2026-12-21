@@ -11,7 +11,7 @@ mod tests;
 
 use std::{
     collections::HashMap,
-    sync::LazyLock,
+    sync::{Arc, LazyLock},
     time::{Duration, Instant},
 };
 
@@ -45,6 +45,7 @@ use crate::{
         auth::{self, LOG_IN_URL},
         distribution, event, group, images, meetings, payments, site,
     },
+    rate_limit::{self, PublicLimitState},
     services::{
         event_discovery::ManualEventDiscovery,
         images::DynImageStorage,
@@ -209,6 +210,7 @@ pub(crate) async fn setup(
     let alliance_dashboard_router = dashboard::setup_alliance_dashboard_router(&state);
     let group_dashboard_router = dashboard::setup_group_dashboard_router(&state);
     let user_dashboard_router = dashboard::setup_user_dashboard_router();
+    let rate_limiter = rate_limit::setup(server_cfg.rate_limit.as_ref())?;
 
     // Setup router
     // Routes that require login are placed before the login_required middleware layer.
@@ -432,7 +434,17 @@ pub(crate) async fn setup(
         .route(
             "/images",
             post(images::upload).layer(DefaultBodyLimit::max(images::MAX_IMAGE_UPLOAD_BODY_BYTES)),
-        )
+        );
+
+    // Apply account-keyed limits after authentication.
+    if let Some(rate_limiter) = rate_limiter.as_ref() {
+        router = router.route_layer(middleware::from_fn_with_state(
+            Arc::clone(rate_limiter),
+            rate_limit::limit_authenticated,
+        ));
+    }
+
+    router = router
         .route_layer(login_required!(
             AuthnBackend,
             login_url = LOG_IN_URL,
@@ -631,6 +643,17 @@ pub(crate) async fn setup(
         ))
         .layer(middleware::from_fn(add_agent_discovery_links))
         .layer(middleware::from_fn(refresh_stale_clients));
+
+    // Keep public IP-keyed limits outside the session layers.
+    if let Some(limiter) = rate_limiter {
+        router = router.layer(middleware::from_fn_with_state(
+            Arc::new(PublicLimitState {
+                limiter,
+                login: server_cfg.login.clone(),
+            }),
+            rate_limit::limit_public,
+        ));
+    }
 
     Ok(router.with_state(state))
 }
