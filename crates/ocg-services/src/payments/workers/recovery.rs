@@ -3,10 +3,10 @@
 use std::time::Duration;
 
 use anyhow::Result;
-use tokio_util::{sync::CancellationToken, task::TaskTracker};
+use tokio_util::sync::CancellationToken;
 use tracing::{error, warn};
 
-use crate::workers::{WorkerIteration, run_worker};
+use crate::workers::{BackgroundTasks, WorkerIteration, run_worker};
 use ocg_db::DynDB;
 
 #[cfg(test)]
@@ -19,18 +19,16 @@ const NUM_WORKERS: usize = 1;
 const PAUSE_ON_RECOVERY: Duration = Duration::from_mins(1);
 
 /// Starts payment claim recovery independently from provider configuration.
-pub(in crate::payments) fn start(
-    db: &DynDB,
-    task_tracker: &TaskTracker,
-    cancellation_token: &CancellationToken,
-) {
+pub(in crate::payments) fn start(db: &DynDB, background_tasks: &BackgroundTasks) {
     for _ in 0..NUM_WORKERS {
-        let worker = Worker {
-            cancellation_token: cancellation_token.clone(),
-            db: db.clone(),
-        };
-        task_tracker.spawn(async move {
-            worker.run().await;
+        let cancellation_token = background_tasks.cancellation_token();
+        let db = db.clone();
+        background_tasks.spawn("payments-recovery", move || {
+            let worker = Worker {
+                cancellation_token: cancellation_token.clone(),
+                db: db.clone(),
+            };
+            async move { worker.run().await }
         });
     }
 }

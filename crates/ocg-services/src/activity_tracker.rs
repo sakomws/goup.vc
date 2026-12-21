@@ -14,13 +14,14 @@ use time::{
     format_description::{self, FormatItem},
 };
 use tokio::{
-    sync::mpsc,
+    sync::{Mutex, mpsc},
     time::{Instant, MissedTickBehavior},
 };
-use tokio_util::{sync::CancellationToken, task::TaskTracker};
+use tokio_util::sync::CancellationToken;
 use tracing::error;
 use uuid::Uuid;
 
+use crate::workers::BackgroundTasks;
 use ocg_core::types::utm::UtmParams;
 use ocg_db::activity_tracker::DynDBActivityTracker;
 
@@ -77,28 +78,30 @@ pub struct ActivityTrackerDB {
 
 impl ActivityTrackerDB {
     /// Create a new `ActivityTrackerDB` instance.
-    pub fn new(
-        db: DynDBActivityTracker,
-        task_tracker: &TaskTracker,
-        cancellation_token: &CancellationToken,
-    ) -> Self {
+    pub fn new(db: DynDBActivityTracker, background_tasks: &BackgroundTasks) -> Self {
         // Setup channels.
         let (activities_tx, activities_rx) = mpsc::channel(100);
         let (batches_tx, batches_rx) = mpsc::channel(5);
 
         // Setup and run the worker to aggregate tracked activities
-        let aggregator = Aggregator {
+        let aggregator = Arc::new(Aggregator {
+            activities_rx: Mutex::new(activities_rx),
             batches_tx,
-            cancellation_token: cancellation_token.clone(),
-        };
-        task_tracker.spawn(async move {
-            aggregator.run(activities_rx).await;
+            cancellation_token: background_tasks.cancellation_token(),
+        });
+        background_tasks.spawn("activity-aggregator", move || {
+            let aggregator = aggregator.clone();
+            async move { aggregator.run().await }
         });
 
         // Setup and run the worker to flush activity batches
-        let flusher = Flusher { db };
-        task_tracker.spawn(async move {
-            flusher.run(batches_rx).await;
+        let flusher = Arc::new(Flusher {
+            batches_rx: Mutex::new(batches_rx),
+            db,
+        });
+        background_tasks.spawn("activity-flusher", move || {
+            let flusher = flusher.clone();
+            async move { flusher.run().await }
         });
 
         Self { activities_tx }
@@ -114,6 +117,7 @@ impl ActivityTracker for ActivityTrackerDB {
 
 /// Worker responsible for aggregating queued activities into batches.
 struct Aggregator {
+    activities_rx: Mutex<mpsc::Receiver<Activity>>,
     /// Channel used to hand aggregated batches to the flusher.
     batches_tx: mpsc::Sender<Batches>,
     /// Token used to signal worker shutdown.
@@ -122,7 +126,8 @@ struct Aggregator {
 
 impl Aggregator {
     /// Main worker loop: aggregates tracked activities until cancelled.
-    async fn run(&self, mut activities_rx: mpsc::Receiver<Activity>) {
+    async fn run(&self) {
+        let mut activities_rx = self.activities_rx.lock().await;
         let first_flush = Instant::now() + FLUSH_FREQUENCY;
         let mut flush_interval = tokio::time::interval_at(first_flush, FLUSH_FREQUENCY);
         flush_interval.set_missed_tick_behavior(MissedTickBehavior::Skip);
@@ -160,13 +165,15 @@ impl Aggregator {
 
 /// Worker responsible for flushing batches into the database.
 struct Flusher {
+    batches_rx: Mutex<mpsc::Receiver<Batches>>,
     /// Database handle used for activity tracker writes.
     db: DynDBActivityTracker,
 }
 
 impl Flusher {
     /// Main worker loop: flushes aggregated batches until the channel closes.
-    async fn run(&self, mut batches_rx: mpsc::Receiver<Batches>) {
+    async fn run(&self) {
+        let mut batches_rx = self.batches_rx.lock().await;
         while let Some(batches) = batches_rx.recv().await {
             // Process alliance views
             if !batches.alliance_views.is_empty() {
@@ -354,9 +361,8 @@ mod tests {
         let mock_db = Arc::new(mock_db);
 
         // Setup tracker and track some activities
-        let task_tracker = TaskTracker::new();
-        let cancellation_token = CancellationToken::new();
-        let tracker = ActivityTrackerDB::new(mock_db, &task_tracker, &cancellation_token);
+        let background_tasks = BackgroundTasks::new(Duration::from_secs(5));
+        let tracker = ActivityTrackerDB::new(mock_db, &background_tasks);
         tracker
             .track(Activity::AllianceView {
                 alliance_id: *ALLIANCE1_ID,
@@ -413,9 +419,7 @@ mod tests {
             .unwrap();
 
         // Stop the tracker and wait for the workers to complete
-        task_tracker.close();
-        cancellation_token.cancel();
-        task_tracker.wait().await;
+        background_tasks.shutdown().await;
     }
 
     /// Test that activities are flushed periodically.
@@ -442,9 +446,8 @@ mod tests {
         let mock_db = Arc::new(mock_db);
 
         // Setup tracker and track some activities
-        let task_tracker = TaskTracker::new();
-        let cancellation_token = CancellationToken::new();
-        let tracker = ActivityTrackerDB::new(mock_db, &task_tracker, &cancellation_token);
+        let background_tasks = BackgroundTasks::new(Duration::from_secs(5));
+        let tracker = ActivityTrackerDB::new(mock_db, &background_tasks);
         tracker
             .track(Activity::AllianceView {
                 alliance_id: *ALLIANCE1_ID,
@@ -468,9 +471,7 @@ mod tests {
         sleep(FLUSH_FREQUENCY * 2).await;
 
         // Stop the tracker and wait for the workers to complete
-        task_tracker.close();
-        cancellation_token.cancel();
-        task_tracker.wait().await;
+        background_tasks.shutdown().await;
     }
 
     /// Test that nothing is flushed if no activities are tracked.
@@ -479,17 +480,14 @@ mod tests {
         // Setup tracker with no activities tracked
         let mock_db = Arc::new(MockDB::new());
 
-        let task_tracker = TaskTracker::new();
-        let cancellation_token = CancellationToken::new();
-        let _tracker = ActivityTrackerDB::new(mock_db, &task_tracker, &cancellation_token);
+        let background_tasks = BackgroundTasks::new(Duration::from_secs(5));
+        let _tracker = ActivityTrackerDB::new(mock_db, &background_tasks);
 
         // Wait long enough for a periodic flush attempt
         sleep(FLUSH_FREQUENCY * 2).await;
 
         // Stop the tracker and wait for the workers to complete
-        task_tracker.close();
-        cancellation_token.cancel();
-        task_tracker.wait().await;
+        background_tasks.shutdown().await;
     }
 
     /// Test that queued activities are drained into the final shutdown batch.
@@ -523,11 +521,12 @@ mod tests {
 
         // Start the aggregator and stop it immediately to force a drain
         let aggregator = Aggregator {
+            activities_rx: Mutex::new(activities_rx),
             batches_tx,
             cancellation_token: cancellation_token.clone(),
         };
         let aggregator_handle = tokio::spawn(async move {
-            aggregator.run(activities_rx).await;
+            aggregator.run().await;
         });
         cancellation_token.cancel();
         aggregator_handle.await.unwrap();

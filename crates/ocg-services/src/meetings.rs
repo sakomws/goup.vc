@@ -7,9 +7,10 @@ use async_trait::async_trait;
 #[cfg(any(test, feature = "test-utils"))]
 use mockall::automock;
 use tokio::time::sleep;
-use tokio_util::{sync::CancellationToken, task::TaskTracker};
+use tokio_util::sync::CancellationToken;
 use tracing::{error, instrument};
 
+use crate::workers::BackgroundTasks;
 use ocg_core::config::MeetingsZoomConfig;
 use ocg_db::DynDB;
 
@@ -167,42 +168,50 @@ impl MeetingsManager {
         providers: DynMeetingsProviders,
         db: DynDB,
         zoom_cfg: Option<MeetingsZoomConfig>,
-        task_tracker: &TaskTracker,
-        cancellation_token: &CancellationToken,
+        background_tasks: &BackgroundTasks,
     ) -> Self {
         // Setup and run workers to auto-end overdue meetings
         for _ in 1..=NUM_AUTO_END_WORKERS {
-            let mut worker = MeetingsAutoEndWorker {
-                cancellation_token: cancellation_token.clone(),
-                db: db.clone(),
-                providers: providers.clone(),
-            };
-            task_tracker.spawn(async move {
-                worker.run().await;
+            let cancellation_token = background_tasks.cancellation_token();
+            let db = db.clone();
+            let providers = providers.clone();
+            background_tasks.spawn("meetings-auto-end", move || {
+                let mut worker = MeetingsAutoEndWorker {
+                    cancellation_token: cancellation_token.clone(),
+                    db: db.clone(),
+                    providers: providers.clone(),
+                };
+                async move { worker.run().await }
             });
         }
 
         // Setup and run workers to recover abandoned meeting processing claims
         for _ in 1..=NUM_CLAIM_RECOVERY_WORKERS {
-            let worker = MeetingsClaimRecoveryWorker {
-                cancellation_token: cancellation_token.clone(),
-                db: db.clone(),
-            };
-            task_tracker.spawn(async move {
-                worker.run().await;
+            let cancellation_token = background_tasks.cancellation_token();
+            let db = db.clone();
+            background_tasks.spawn("meetings-claim-recovery", move || {
+                let worker = MeetingsClaimRecoveryWorker {
+                    cancellation_token: cancellation_token.clone(),
+                    db: db.clone(),
+                };
+                async move { worker.run().await }
             });
         }
 
         // Setup and run workers to synchronize meetings
         for _ in 1..=NUM_SYNC_WORKERS {
-            let mut worker = MeetingsSyncWorker {
-                cancellation_token: cancellation_token.clone(),
-                db: db.clone(),
-                providers: providers.clone(),
-                zoom_cfg: zoom_cfg.clone(),
-            };
-            task_tracker.spawn(async move {
-                worker.run().await;
+            let cancellation_token = background_tasks.cancellation_token();
+            let db = db.clone();
+            let providers = providers.clone();
+            let zoom_cfg = zoom_cfg.clone();
+            background_tasks.spawn("meetings-sync", move || {
+                let mut worker = MeetingsSyncWorker {
+                    cancellation_token: cancellation_token.clone(),
+                    db: db.clone(),
+                    providers: providers.clone(),
+                    zoom_cfg: zoom_cfg.clone(),
+                };
+                async move { worker.run().await }
             });
         }
 

@@ -7,11 +7,11 @@ use serde::Deserialize;
 use serde_json::Value;
 use tokio::time::sleep;
 use tokio_postgres::types::Json;
-use tokio_util::{sync::CancellationToken, task::TaskTracker};
 use tracing::{error, info};
 use uuid::Uuid;
 
 use crate::realtime::{DiscoveryCompletion, DiscoveryRealtime, DiscoveryStatus, configured};
+use crate::workers::BackgroundTasks;
 use ocg_core::config::YouComConfig;
 use ocg_core::integrations::{
     event_page::{EventPageClient, extract_event_json_ld, validate_candidate_url},
@@ -59,15 +59,18 @@ pub fn start(
     cfg: YouComConfig,
     db: std::sync::Arc<PgDB>,
     realtime: Option<DiscoveryRealtime>,
-    task_tracker: &TaskTracker,
-    cancellation_token: &CancellationToken,
+    background_tasks: &BackgroundTasks,
 ) {
     if !cfg.enabled {
         return;
     }
 
-    task_tracker.spawn({
+    let cancellation_token = background_tasks.cancellation_token();
+    background_tasks.spawn("event-discovery", move || {
         let cancellation_token = cancellation_token.clone();
+        let cfg = cfg.clone();
+        let db = db.clone();
+        let realtime = realtime.clone();
         async move {
             let client = match YouComClient::new(&cfg) {
                 Ok(client) => client,

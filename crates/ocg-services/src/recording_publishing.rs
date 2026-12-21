@@ -11,9 +11,10 @@ use reqwest::Client as HttpClient;
 use serde::{Deserialize, Serialize};
 use serde_with::skip_serializing_none;
 use tokio::{sync::Mutex, time::sleep};
-use tokio_util::{sync::CancellationToken, task::TaskTracker};
+use tokio_util::sync::CancellationToken;
 use tracing::{error, instrument, trace};
 
+use crate::workers::BackgroundTasks;
 use ocg_core::config::{RecordingPublishingYouTubeConfig, YouTubeVideoVisibility};
 use ocg_db::{DynDB, meetings::GoogleMeetRecordingPublishCandidate};
 
@@ -50,8 +51,7 @@ impl RecordingPublishingManager {
     pub fn new(
         db: &DynDB,
         cfg: &RecordingPublishingYouTubeConfig,
-        task_tracker: &TaskTracker,
-        cancellation_token: &CancellationToken,
+        background_tasks: &BackgroundTasks,
     ) -> Self {
         let client = Arc::new(GoogleMediaClient::new(cfg.clone()));
         let publish_delay =
@@ -60,25 +60,30 @@ impl RecordingPublishingManager {
             Duration::from_secs(u64::try_from(cfg.retry_delay_minutes).unwrap_or(15) * 60);
 
         for _ in 1..=NUM_PUBLISH_WORKERS {
-            let worker = PublishWorker {
-                cancellation_token: cancellation_token.clone(),
-                client: client.clone(),
-                db: db.clone(),
-                publish_delay,
-                retry_delay,
-            };
-            task_tracker.spawn(async move {
-                worker.run().await;
+            let cancellation_token = background_tasks.cancellation_token();
+            let client = client.clone();
+            let db = db.clone();
+            background_tasks.spawn("recording-publish", move || {
+                let worker = PublishWorker {
+                    cancellation_token: cancellation_token.clone(),
+                    client: client.clone(),
+                    db: db.clone(),
+                    publish_delay,
+                    retry_delay,
+                };
+                async move { worker.run().await }
             });
         }
 
         for _ in 1..=NUM_RECOVERY_WORKERS {
-            let worker = RecoveryWorker {
-                cancellation_token: cancellation_token.clone(),
-                db: db.clone(),
-            };
-            task_tracker.spawn(async move {
-                worker.run().await;
+            let cancellation_token = background_tasks.cancellation_token();
+            let db = db.clone();
+            background_tasks.spawn("recording-recovery", move || {
+                let worker = RecoveryWorker {
+                    cancellation_token: cancellation_token.clone(),
+                    db: db.clone(),
+                };
+                async move { worker.run().await }
             });
         }
 

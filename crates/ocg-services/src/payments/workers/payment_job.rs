@@ -1,12 +1,15 @@
 //! Background processing for provider-mediated payment jobs.
 
 use anyhow::Result;
-use tokio_util::{sync::CancellationToken, task::TaskTracker};
+use tokio_util::sync::CancellationToken;
 use tracing::{debug, error, instrument, warn};
 
 use crate::{
     notifications::DynNotificationsManager,
-    workers::claim_loop::{self, ClaimLoopConfig},
+    workers::{
+        BackgroundTasks,
+        claim_loop::{self, ClaimLoopConfig},
+    },
 };
 use ocg_core::config::HttpServerConfig;
 use ocg_core::types::payments::PaymentJobKind;
@@ -28,22 +31,25 @@ pub(in crate::payments) fn start(
     notifications_manager: DynNotificationsManager,
     payments_provider: Option<&DynPaymentsProvider>,
     server_cfg: HttpServerConfig,
-    task_tracker: &TaskTracker,
-    cancellation_token: &CancellationToken,
+    background_tasks: &BackgroundTasks,
 ) {
     let notification_composer =
         PaymentsNotificationComposer::new(db.clone(), notifications_manager, server_cfg);
 
     // Start provider workers even when this deployment has no configured provider
     for _ in 0..NUM_WORKERS {
-        let worker = Worker {
-            cancellation_token: cancellation_token.clone(),
-            db: db.clone(),
-            notification_composer: notification_composer.clone(),
-            payments_provider: payments_provider.cloned(),
-        };
-        task_tracker.spawn(async move {
-            worker.run().await;
+        let cancellation_token = background_tasks.cancellation_token();
+        let db = db.clone();
+        let notification_composer = notification_composer.clone();
+        let payments_provider = payments_provider.cloned();
+        background_tasks.spawn("payments-jobs", move || {
+            let worker = Worker {
+                cancellation_token: cancellation_token.clone(),
+                db: db.clone(),
+                notification_composer: notification_composer.clone(),
+                payments_provider: payments_provider.clone(),
+            };
+            async move { worker.run().await }
         });
     }
 }
