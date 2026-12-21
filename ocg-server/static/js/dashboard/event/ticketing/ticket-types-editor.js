@@ -710,7 +710,8 @@ class TicketTypesEditor extends TicketingEditorBase {
           <tbody data-ticketing-role="empty-state" class=${this._rows.length > 0 ? "hidden" : ""}>
             <tr class="bg-white border-b border-stone-200">
               <td class="px-8 py-12 text-center text-stone-500" colspan="4">
-                No ticket tiers yet. Configured ticket tiers will appear here.
+                No ticket types configured yet. Registration remains closed until you add at least one ticket
+                type (set its price to 0 for free admission).
               </td>
             </tr>
           </tbody>

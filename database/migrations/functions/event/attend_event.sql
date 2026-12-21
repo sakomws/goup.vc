@@ -65,6 +65,17 @@ begin
         raise exception 'event does not use built-in registration' using errcode = 'OCG01';
     end if;
 
+    -- Published events may be announced before ticketing is configured, but
+    -- self-service registration must remain closed until at least one valid
+    -- ticket type has been persisted.
+    if not exists (
+        select 1
+        from event_ticket_type ett
+        where ett.event_id = p_event_id
+    ) then
+        raise exception 'event registration is not open' using errcode = 'OCG01';
+    end if;
+
     -- Track question requirements so waitlist joins can skip answer validation
     -- until promotion, while attendee and invitation paths still enforce answers.
     v_has_registration_questions := jsonb_array_length(coalesce(v_registration_questions, '[]'::jsonb)) > 0;

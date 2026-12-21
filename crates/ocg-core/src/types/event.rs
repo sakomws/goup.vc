@@ -204,6 +204,11 @@ impl EventSummary {
 
     /// Returns true when the event uses the ticketing flow.
     pub fn is_ticketed(&self) -> bool {
+        self.has_ticket_types()
+    }
+
+    /// Returns true when at least one ticket type is configured.
+    pub fn has_ticket_types(&self) -> bool {
         has_ticket_types(self.ticket_types.as_deref())
     }
 
@@ -588,6 +593,11 @@ impl EventFull {
 
     /// Returns true when the event uses the ticketing flow.
     pub fn is_ticketed(&self) -> bool {
+        self.has_ticket_types()
+    }
+
+    /// Returns true when at least one ticket type is configured.
+    pub fn has_ticket_types(&self) -> bool {
         has_ticket_types(self.ticket_types.as_deref())
     }
 

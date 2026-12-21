@@ -16,6 +16,7 @@
   <div id="attendance-container-{{ attendance_instance }}"
        data-attendance-container
        data-canceled="{{ event.canceled }}"
+       data-has-ticket-types="{{ event.has_ticket_types() }}"
        data-is-ticketed="{{ event.is_ticketed() }}"
        data-registration-window-open="{{ event.registration_window_is_open() }}"
        {% if let Some(registration_window_message) = event.registration_window_message() %}

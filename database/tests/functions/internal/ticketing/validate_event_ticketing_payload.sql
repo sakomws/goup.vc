@@ -3,7 +3,7 @@
 -- ============================================================================
 
 begin;
-select plan(10);
+select plan(11);
 
 -- ============================================================================
 -- TESTS
@@ -13,6 +13,12 @@ select plan(10);
 select lives_ok(
     $$select validate_event_ticketing_payload(null, null, null, false)$$,
     'Should accept an omitted ticketing payload'
+);
+
+-- Should treat an explicitly empty ticket inventory as ticketless
+select lives_ok(
+    $$select validate_event_ticketing_payload(null, null, '[]'::jsonb, false)$$,
+    'Should treat an explicitly empty ticket inventory as ticketless'
 );
 
 -- Should reject waitlists for ticketed events

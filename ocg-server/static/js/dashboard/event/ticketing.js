@@ -77,6 +77,9 @@ export function initializeEventEnrollmentState(root = document) {
         ? ticketTypesEditor.hasConfiguredTicketTypes() && !clearingTicketing
         : false;
     syncPaymentCurrencyValidity(hasTicketTypes);
+    root.querySelectorAll?.("[data-no-tickets-warning]").forEach((warning) => {
+      warning.classList.toggle("hidden", hasTicketTypes);
+    });
 
     if (!toggleWaitlistEnabled || !waitlistEnabledInput || !capacityInput) {
       return;

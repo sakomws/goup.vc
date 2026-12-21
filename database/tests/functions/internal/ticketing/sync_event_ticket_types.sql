@@ -3,7 +3,7 @@
 -- ============================================================================
 
 begin;
-select plan(9);
+select plan(10);
 
 -- ============================================================================
 -- VARIABLES
@@ -307,6 +307,15 @@ select throws_ok(
     ),
     'ticket type seats_total (0) cannot be less than current number of purchased seats (1)',
     'Should reject seat totals below current purchased inventory'
+);
+
+-- Should allow clearing unpurchased ticket types while an event is prepared
+select lives_ok(
+    format(
+        $$select sync_event_ticket_types('%s'::uuid, '[]'::jsonb)$$,
+        :'eventID'
+    ),
+    'Should allow clearing unpurchased ticket types while an event is prepared'
 );
 
 -- ============================================================================

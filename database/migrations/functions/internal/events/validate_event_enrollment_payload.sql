@@ -11,7 +11,9 @@ begin
         raise exception 'approval-required events cannot enable waitlist' using errcode = 'OCG01';
     end if;
 
-    if p_attendee_approval_required = true and p_ticket_types is not null then
+    if p_attendee_approval_required = true
+       and jsonb_typeof(p_ticket_types) = 'array'
+       and jsonb_array_length(p_ticket_types) > 0 then
         raise exception 'approval-required events cannot be ticketed' using errcode = 'OCG01';
     end if;
 end;

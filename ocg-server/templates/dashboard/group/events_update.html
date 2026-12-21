@@ -160,6 +160,13 @@
   {% if event.canceled -%}
     {{ dashboard::permission_warning(message = "This event is canceled. Event details are read-only, but attendee and refund review tools remain available.", extra_classes = "") -}}
   {% endif -%}
+  {% if !event.canceled && !event.is_past() -%}
+    {{ event_form::no_tickets_warning(
+      message = "No tickets are set up for this event. Registration remains closed until at least one valid ticket type is configured.",
+      hidden = event.has_ticket_types(),
+      show_action = payments_ready && can_manage_events
+    ) -}}
+  {% endif -%}
 
   {# Event-wide settings. Scoped to the Details tab so every other tab
      starts right under the tab strip instead of below these cards. -#}
