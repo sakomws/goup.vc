@@ -4,7 +4,7 @@ use std::borrow::Cow;
 
 use anyhow::Result;
 use axum::http::HeaderMap;
-use chrono::{Datelike, Months, NaiveDate, Utc};
+use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use garde::Validate;
 use serde::{Deserialize, Serialize};
 use serde_with::skip_serializing_none;
@@ -109,6 +109,12 @@ pub struct SearchEventsFilters {
     /// Full-text search query.
     #[garde(custom(trimmed_non_empty_opt), length(max = MAX_LEN_M))]
     pub ts_query: Option<String>,
+    /// Whether to restrict results to upcoming and in-progress events.
+    ///
+    /// Derived during normalization; client-supplied values are ignored.
+    #[serde(skip_deserializing)]
+    #[garde(skip)]
+    pub upcoming_only: Option<bool>,
     /// Display mode for results (list, calendar, or map).
     #[garde(skip)]
     pub view_mode: Option<ViewMode>,
@@ -118,10 +124,12 @@ impl SearchEventsFilters {
     /// Create a new `SearchEventsFilters` instance from the raw query string and headers.
     #[instrument(err)]
     pub fn new(headers: &HeaderMap, raw_query: &str) -> Result<Self, FilterError> {
-        let normalized_query = strip_empty_scalar_vec_filters(
+        let normalized_query = strip_empty_scalar_filters(
             raw_query,
             &[
                 "alliance",
+                "date_from",
+                "date_to",
                 "event_category",
                 "group",
                 "group_category",
@@ -133,44 +141,10 @@ impl SearchEventsFilters {
             serde_qs_config().deserialize_str(&normalized_query)?;
         filters.validate()?;
 
-        // Clean up entries that are empty strings
-        filters.event_category.retain(|c| !c.is_empty());
-        filters.group.retain(|g| !g.is_empty());
-        filters.group_category.retain(|c| !c.is_empty());
-        filters.region.retain(|r| !r.is_empty());
-
         // Populate the latitude and longitude fields from the headers provided
         (filters.latitude, filters.longitude) = extract_location(headers);
 
-        // Set default date range when not provided. We'll use the current month as the
-        // date range when the view mode is calendar. Otherwise, we'll use the next 12
-        // months from now.
-        let now = Utc::now();
-        if filters.date_from.is_none() {
-            let default_date_from = if filters.view_mode == Some(ViewMode::Calendar) {
-                // First day of the current month
-                NaiveDate::from_ymd_opt(now.year(), now.month(), 1).expect("valid date")
-            } else {
-                // Today
-                now.date_naive()
-            };
-            filters.date_from = Some(default_date_from.to_string());
-        }
-        if filters.date_to.is_none() {
-            let default_to_date = if filters.view_mode == Some(ViewMode::Calendar) {
-                // Last day of the current month
-                NaiveDate::from_ymd_opt(now.year(), now.month() + 1, 1)
-                    .unwrap_or(NaiveDate::from_ymd_opt(now.year() + 1, 1, 1).expect("valid date"))
-                    .pred_opt()
-                    .expect("valid date")
-            } else {
-                // 12 months from now
-                now.date_naive()
-                    .checked_add_months(Months::new(12))
-                    .expect("valid date")
-            };
-            filters.date_to = Some(default_to_date.to_string());
-        }
+        filters.normalize(Utc::now());
 
         // Set some defaults when the view mode is calendar or map
         if filters.view_mode == Some(ViewMode::Calendar) || filters.view_mode == Some(ViewMode::Map)
@@ -188,6 +162,42 @@ impl SearchEventsFilters {
         Ok(filters)
     }
 
+    /// Normalizes parsed filters by dropping empty entries and applying view defaults.
+    fn normalize(&mut self, now: DateTime<Utc>) {
+        self.event_category.retain(|c| !c.is_empty());
+        self.group.retain(|g| !g.is_empty());
+        self.group_category.retain(|c| !c.is_empty());
+        self.region.retain(|r| !r.is_empty());
+
+        if self.view_mode == Some(ViewMode::Calendar) {
+            if self.date_from.is_none() {
+                self.date_from = Some(
+                    NaiveDate::from_ymd_opt(now.year(), now.month(), 1)
+                        .expect("valid date")
+                        .to_string(),
+                );
+            }
+            if self.date_to.is_none() {
+                self.date_to = Some(
+                    NaiveDate::from_ymd_opt(now.year(), now.month() + 1, 1)
+                        .unwrap_or(
+                            NaiveDate::from_ymd_opt(now.year() + 1, 1, 1).expect("valid date"),
+                        )
+                        .pred_opt()
+                        .expect("valid date")
+                        .to_string(),
+                );
+            }
+            self.upcoming_only = None;
+        } else {
+            let ends_in_past = self.date_to.as_deref().is_some_and(|date_to| {
+                NaiveDate::parse_from_str(date_to, "%Y-%m-%d")
+                    .is_ok_and(|date_to| date_to < now.date_naive())
+            });
+            self.upcoming_only = (self.date_from.is_none() && !ends_in_past).then_some(true);
+        }
+    }
+
     /// Returns whether this search depends on viewer location headers.
     pub fn uses_viewer_location(&self) -> bool {
         self.latitude.is_some()
@@ -198,18 +208,11 @@ impl SearchEventsFilters {
 
 impl ToRawQuery for SearchEventsFilters {
     fn to_raw_query(&self) -> Result<String> {
-        // Reset some filters we don't want to include in the query string
+        // Reset server-derived and default filters we don't want in the query string
         let mut filters = self.clone();
-        if filters.date_from == Some(Utc::now().date_naive().to_string()) {
-            filters.date_from = None;
-        }
-        if let Some(date_to) = Utc::now().date_naive().checked_add_months(Months::new(12))
-            && filters.date_to == Some(date_to.to_string())
-        {
-            filters.date_to = None;
-        }
         filters.latitude = None;
         filters.longitude = None;
+        filters.upcoming_only = None;
         if filters.sort_by == Some("date".to_string()) {
             filters.sort_by = None;
         }
@@ -309,7 +312,7 @@ impl SearchGroupsFilters {
     #[instrument(err)]
     pub fn new(headers: &HeaderMap, raw_query: &str) -> Result<Self, FilterError> {
         let normalized_query =
-            strip_empty_scalar_vec_filters(raw_query, &["alliance", "group_category", "region"]);
+            strip_empty_scalar_filters(raw_query, &["alliance", "group_category", "region"]);
         let mut filters: SearchGroupsFilters =
             serde_qs_config().deserialize_str(&normalized_query)?;
         filters.validate()?;
@@ -417,13 +420,13 @@ fn default_offset() -> Option<usize> {
 
 // Helpers.
 
-/// Removes empty scalar values for fields represented as vectors.
+/// Removes empty scalar values for selected fields.
 ///
-/// Search forms can submit an unselected multi-select as `field=`, while
-/// `serde_qs` expects vector fields to use bracket notation. Dropping only
-/// empty scalar values lets old/shared links keep working without changing
-/// non-empty scalar values into ambiguous one-item arrays.
-fn strip_empty_scalar_vec_filters<'a>(raw_query: &'a str, fields: &[&str]) -> Cow<'a, str> {
+/// Search forms can submit blank optional fields and an unselected multi-select
+/// as `field=`, while `serde_qs` expects vector fields to use bracket notation.
+/// Dropping only selected empty values keeps old/shared links working without
+/// changing non-empty scalar values into ambiguous one-item arrays.
+fn strip_empty_scalar_filters<'a>(raw_query: &'a str, fields: &[&str]) -> Cow<'a, str> {
     if raw_query.is_empty() {
         return Cow::Borrowed(raw_query);
     }

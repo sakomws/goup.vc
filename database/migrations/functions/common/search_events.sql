@@ -20,6 +20,7 @@ declare
         else 'asc'
     end;
     v_tsquery_with_prefix_matching tsquery;
+    v_upcoming_only boolean := coalesce((p_filters->>'upcoming_only')::boolean, false);
     v_user_location geography;
 begin
     -- Prepare filters
@@ -104,6 +105,7 @@ begin
         and g.active = true
         and e.published = true
         and e.canceled = false
+        and e.deleted = false
         and e.test_event = false
         and
             case when v_bbox is not null then
@@ -132,6 +134,9 @@ begin
         and
             case when v_date_to is not null then
             e.starts_at < (v_date_to + interval '1 day') else true end
+        and
+            case when v_upcoming_only then
+            event_effective_ends_at(e) >= current_timestamp else true end
         and
             case when v_max_distance is not null and v_user_location is not null then
             st_dwithin(v_user_location, coalesce(e.location, g.location), v_max_distance) else true end
