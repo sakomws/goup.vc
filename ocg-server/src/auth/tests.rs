@@ -123,7 +123,7 @@ async fn authenticate_maps_oidc_backend_error_to_auth_error() {
         Credentials::Oidc(OidcCredentials {
             code: "code".to_string(),
             nonce: oidc::Nonce::new("nonce".to_string()),
-            pkce_verifier: oidc::PkceCodeVerifier::new("verifier".to_string()),
+            pkce_verifier: None,
             provider: OidcProvider::LinkedIn,
         }),
     )
@@ -167,7 +167,7 @@ async fn authenticate_oidc_returns_error_when_provider_missing() {
         .authenticate_oidc(OidcCredentials {
             code: "code".to_string(),
             nonce: oidc::Nonce::new("nonce".to_string()),
-            pkce_verifier: oidc::PkceCodeVerifier::new("verifier".to_string()),
+            pkce_verifier: None,
             provider: OidcProvider::LinkedIn,
         })
         .await;
@@ -214,7 +214,7 @@ async fn authenticate_oauth2_sends_pkce_verifier_in_token_exchange() {
 }
 
 #[tokio::test]
-async fn authenticate_oidc_sends_pkce_verifier_in_token_exchange() {
+async fn authenticate_oidc_omits_pkce_verifier_for_linkedin() {
     let (token_url, body_rx) = spawn_token_capture_server().await;
     let metadata = oidc::core::CoreProviderMetadata::new(
         oidc::IssuerUrl::new("https://issuer.example".to_string()).unwrap(),
@@ -247,7 +247,7 @@ async fn authenticate_oidc_sends_pkce_verifier_in_token_exchange() {
         .authenticate_oidc(OidcCredentials {
             code: "test-code".to_string(),
             nonce: oidc::Nonce::new("nonce".to_string()),
-            pkce_verifier: oidc::PkceCodeVerifier::new("test-pkce-verifier".to_string()),
+            pkce_verifier: None,
             provider: OidcProvider::LinkedIn,
         })
         .await
@@ -258,10 +258,7 @@ async fn authenticate_oidc_sends_pkce_verifier_in_token_exchange() {
         .expect("token endpoint should receive request")
         .expect("token request should be captured");
     assert_eq!(params.get("code").map(String::as_str), Some("test-code"));
-    assert_eq!(
-        params.get("code_verifier").map(String::as_str),
-        Some("test-pkce-verifier")
-    );
+    assert_eq!(params.get("code_verifier"), None);
 }
 
 #[tokio::test]

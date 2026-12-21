@@ -369,16 +369,14 @@ pub(crate) async fn oidc_redirect(
     }: Oidc,
     Query(NextUrl { next_url }): Query<NextUrl>,
 ) -> Result<impl IntoResponse, HandlerError> {
-    // Generate the authorization URL with an S256 PKCE challenge.
-    let (pkce_challenge, pkce_verifier) = oidc::PkceCodeChallenge::new_random_sha256();
-    let mut builder = oidc_provider
-        .client
-        .authorize_url(
-            oidc::AuthenticationFlow::<oidc::core::CoreResponseType>::AuthorizationCode,
-            oidc::CsrfToken::new_random,
-            oidc::Nonce::new_random,
-        )
-        .set_pkce_challenge(pkce_challenge);
+    // LinkedIn's confidential authorization-code flow rejects `code_verifier`.
+    // PKCE is only valid on its separate native endpoint, so this login stays
+    // bound by the client secret, state, and nonce.
+    let mut builder = oidc_provider.client.authorize_url(
+        oidc::AuthenticationFlow::<oidc::core::CoreResponseType>::AuthorizationCode,
+        oidc::CsrfToken::new_random,
+        oidc::Nonce::new_random,
+    );
     for scope in &oidc_provider.scopes {
         builder = builder.add_scope(oidc::Scope::new(scope.clone()));
     }
@@ -394,9 +392,6 @@ pub(crate) async fn oidc_redirect(
     session.insert(OAUTH2_CSRF_STATE_KEY, csrf_state.secret()).await?;
     session
         .insert(OAUTH2_FLOW_PROVIDER_KEY, oidc_flow_provider(&provider))
-        .await?;
-    session
-        .insert(OAUTH2_PKCE_VERIFIER_KEY, pkce_verifier.secret())
         .await?;
     session.insert(OIDC_NONCE_KEY, nonce.secret()).await?;
     session.insert(NEXT_URL_KEY, next_url).await?;
@@ -539,7 +534,7 @@ trait CallbackAuth {
         &mut self,
         code: String,
         nonce: oidc::Nonce,
-        pkce_verifier: oidc::PkceCodeVerifier,
+        pkce_verifier: Option<oidc::PkceCodeVerifier>,
         provider: OidcProvider,
     ) -> Result<Option<auth::User>, String>;
 
@@ -567,7 +562,7 @@ impl CallbackAuth for AuthSession {
         &mut self,
         code: String,
         nonce: oidc::Nonce,
-        pkce_verifier: oidc::PkceCodeVerifier,
+        pkce_verifier: Option<oidc::PkceCodeVerifier>,
         provider: OidcProvider,
     ) -> Result<Option<auth::User>, String> {
         self.authenticate(Credentials::Oidc(OidcCredentials {
@@ -713,8 +708,8 @@ where
     // Consume every pending flow value before validating any of them.
     let (state_in_session, flow_provider, pkce_verifier, nonce) =
         consume_pending_auth_flow(&session).await?;
-    let (Some(state_in_session), Some(flow_provider), Some(pkce_verifier), Some(nonce)) =
-        (state_in_session, flow_provider, pkce_verifier, nonce)
+    let (Some(state_in_session), Some(flow_provider), Some(nonce)) =
+        (state_in_session, flow_provider, nonce)
     else {
         on_error(OIDC_AUTHORIZATION_FAILED.to_string());
         return Ok(Redirect::to(LOG_IN_URL));
@@ -737,7 +732,7 @@ where
         .authenticate_oidc(
             code,
             oidc::Nonce::new(nonce),
-            oidc::PkceCodeVerifier::new(pkce_verifier),
+            pkce_verifier.map(oidc::PkceCodeVerifier::new),
             provider.clone(),
         )
         .await
