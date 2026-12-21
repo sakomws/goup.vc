@@ -714,7 +714,7 @@
               {{ dashboard::form_title(title = "Online Event Details", description = "Meeting information for virtual and hybrid events.") -}}
               <div class="mt-10 max-w-5xl">
                 {% if meetings_enabled %}
-                  <online-event-details id="online-event-details" kind="virtual" meeting-max-participants="{{ meetings_max_participants|json }}"></online-event-details>
+                  <online-event-details id="online-event-details" kind="virtual" event-unpublished meeting-max-participants="{{ meetings_max_participants|json }}"></online-event-details>
                 {% else %}
                   <div class="space-y-6">
                     <div class="grid grid-cols-1 gap-6">

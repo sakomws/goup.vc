@@ -569,6 +569,16 @@ impl EventFull {
         has_sellable_ticket_types(self.ticket_types.as_deref())
     }
 
+    /// Returns true when the event start time has been reached.
+    pub fn has_started(&self) -> bool {
+        self.has_started_at(Utc::now())
+    }
+
+    /// Returns true when the event start time is at or before `now`.
+    pub fn has_started_at(&self, now: DateTime<Utc>) -> bool {
+        self.starts_at.is_some_and(|starts_at| starts_at <= now)
+    }
+
     /// Check if the event is currently live, including attendee access lead time.
     pub fn is_live(&self) -> bool {
         match (self.starts_at, self.ends_at) {

@@ -270,6 +270,7 @@
 {{ template "dashboard-group/get_cfs_submission_prep_email_context.sql" }}
 {{ template "dashboard-group/resolve_event_cfs_email_recipient_ids.sql" }}
 {{ template "dashboard-group/resolve_event_custom_notification_recipient_ids.sql" }}
+{{ template "dashboard-group/retry_event_meeting_sync.sql" }}
 {{ template "dashboard-group/request_group_member_phone.sql" }}
 {{ template "dashboard-group/request_event_cohost.sql" }}
 {{ template "dashboard-group/search_event_attendees.sql" }}

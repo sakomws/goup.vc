@@ -3414,6 +3414,115 @@ async fn test_update_promotion_notification_failure_rolls_back() {
 }
 
 #[tokio::test]
+async fn retry_meeting_sync_returns_no_content() {
+    let alliance_id = Uuid::new_v4();
+    let group_id = Uuid::new_v4();
+    let event_id = Uuid::new_v4();
+    let login_session_id = session::Id::default();
+    let user_id = Uuid::new_v4();
+    let auth_hash = "hash".to_string();
+    let session_record = sample_session_record(
+        login_session_id,
+        user_id,
+        &auth_hash,
+        Some(alliance_id),
+        Some(group_id),
+    );
+    let mut db = MockDB::new();
+    db.expect_get_session()
+        .returning(move |_| Ok(Some(session_record.clone())));
+    db.expect_get_user_by_id()
+        .returning(move |_| Ok(Some(sample_auth_user(user_id, &auth_hash))));
+    db.expect_user_has_group_permission()
+        .withf(move |aid, gid, uid, permission| {
+            *aid == alliance_id
+                && *gid == group_id
+                && *uid == user_id
+                && permission == GroupPermission::EventsWrite
+        })
+        .returning(|_, _, _, _| Ok(true));
+    db.expect_retry_event_meeting_sync()
+        .times(1)
+        .withf(move |gid, id, session_id| {
+            *gid == group_id && *id == event_id && session_id.is_none()
+        })
+        .returning(|_, _, _| Ok(()));
+
+    let router = TestRouterBuilder::new(db, MockNotificationsManager::new())
+        .with_meetings_cfg(sample_zoom_meetings_cfg("webhook-secret"))
+        .build()
+        .await;
+    let response = router
+        .oneshot(
+            Request::builder()
+                .method("PUT")
+                .uri(format!("/dashboard/group/events/{event_id}/meeting/retry"))
+                .header(COOKIE, format!("id={login_session_id}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+}
+
+#[tokio::test]
+async fn retry_session_meeting_sync_returns_no_content() {
+    let alliance_id = Uuid::new_v4();
+    let group_id = Uuid::new_v4();
+    let event_id = Uuid::new_v4();
+    let session_id = Uuid::new_v4();
+    let login_session_id = session::Id::default();
+    let user_id = Uuid::new_v4();
+    let auth_hash = "hash".to_string();
+    let session_record = sample_session_record(
+        login_session_id,
+        user_id,
+        &auth_hash,
+        Some(alliance_id),
+        Some(group_id),
+    );
+    let mut db = MockDB::new();
+    db.expect_get_session()
+        .returning(move |_| Ok(Some(session_record.clone())));
+    db.expect_get_user_by_id()
+        .returning(move |_| Ok(Some(sample_auth_user(user_id, &auth_hash))));
+    db.expect_user_has_group_permission()
+        .withf(move |aid, gid, uid, permission| {
+            *aid == alliance_id
+                && *gid == group_id
+                && *uid == user_id
+                && permission == GroupPermission::EventsWrite
+        })
+        .returning(|_, _, _, _| Ok(true));
+    db.expect_retry_event_meeting_sync()
+        .times(1)
+        .withf(move |gid, id, sid| *gid == group_id && *id == event_id && *sid == Some(session_id))
+        .returning(|_, _, _| Ok(()));
+
+    let router = TestRouterBuilder::new(db, MockNotificationsManager::new())
+        .with_meetings_cfg(sample_zoom_meetings_cfg("webhook-secret"))
+        .build()
+        .await;
+    let response = router
+        .oneshot(
+            Request::builder()
+                .method("PUT")
+                .uri(format!(
+                    "/dashboard/group/events/{event_id}/sessions/{session_id}/meeting/retry"
+                ))
+                .header(COOKIE, format!("id={login_session_id}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+}
+
+#[tokio::test]
 async fn test_update_promotion_notification_context_failure_rolls_back() {
     // Setup identifiers and data structures
     let alliance_id = Uuid::new_v4();
