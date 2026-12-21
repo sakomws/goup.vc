@@ -12,6 +12,10 @@
        class="hidden rounded-md border border-primary-200 bg-primary-50 px-4 py-3 text-sm text-primary-900">
     Group event defaults have been applied. You can still edit any field before saving.
   </div>
+  {{ event_form::no_tickets_warning(
+    message = "No tickets are set up yet. You can save and publish this event, but registration remains closed until at least one valid ticket type is configured.",
+    show_action = payments_ready
+  ) -}}
   <div class="mb-10 grid min-w-0 grid-cols-1 items-stretch gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:gap-x-8 xl:hidden">
     <div class="min-w-0 overflow-x-auto">
       <ul class="inline-flex min-w-max flex-nowrap gap-1 border-b border-stone-900/10 text-center font-medium [&>li]:w-auto [&>li]:shrink-0 [&>li>div>button]:w-auto [&>li>div>button]:whitespace-nowrap lg:gap-2">
@@ -710,7 +714,7 @@
               {{ dashboard::form_title(title = "Online Event Details", description = "Meeting information for virtual and hybrid events.") -}}
               <div class="mt-10 max-w-5xl">
                 {% if meetings_enabled %}
-                  <online-event-details id="online-event-details" kind="virtual" meeting-max-participants="{{ meetings_max_participants|json }}"></online-event-details>
+                  <online-event-details id="online-event-details" kind="virtual" event-unpublished meeting-max-participants="{{ meetings_max_participants|json }}"></online-event-details>
                 {% else %}
                   <div class="space-y-6">
                     <div class="grid grid-cols-1 gap-6">

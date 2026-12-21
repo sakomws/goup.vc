@@ -24,13 +24,11 @@ select plan(5);
 \set claimedSyncEventID 'b0050000-0000-0000-0000-000000000026'
 \set claimedSyncSessionID 'b0050000-0000-0000-0000-000000000045'
 \set communityID 'b0050000-0000-0000-0000-000000000001'
-\set completedBadgeJobID 'b0050000-0000-0000-0000-000000000015'
 \set deleteSessionID 'b0050000-0000-0000-0000-000000000046'
 \set eventCategoryID 'b0050000-0000-0000-0000-000000000002'
 \set eventID 'b0050000-0000-0000-0000-000000000003'
 \set exhaustedPendingPaymentJobID 'b0050000-0000-0000-0000-000000000053'
 \set expiredOfferID 'b0050000-0000-0000-0000-000000000047'
-\set failedBadgeJobID 'b0050000-0000-0000-0000-000000000027'
 \set failedNotificationID 'b0050000-0000-0000-0000-000000000028'
 \set failedPaymentJobID 'b0050000-0000-0000-0000-000000000029'
 \set fifthUserID 'b0050000-0000-0000-0000-000000000041'
@@ -47,11 +45,8 @@ select plan(5);
 \set overdueHoldPurchaseID 'b0050000-0000-0000-0000-000000000035'
 \set overdueOfferID 'b0050000-0000-0000-0000-000000000036'
 \set pastOutOfSyncEventID 'b0050000-0000-0000-0000-000000000050'
-\set pendingBadgeJobID 'b0050000-0000-0000-0000-000000000016'
 \set pendingNotificationID 'b0050000-0000-0000-0000-000000000006'
 \set processedNotificationID 'b0050000-0000-0000-0000-000000000007'
-\set processingBadgeJobClaimID 'b0050000-0000-0000-0000-000000000017'
-\set processingBadgeJobID 'b0050000-0000-0000-0000-000000000018'
 \set processingJobClaimID 'b0050000-0000-0000-0000-000000000008'
 \set processingJobID 'b0050000-0000-0000-0000-000000000009'
 \set processingNotificationID 'b0050000-0000-0000-0000-000000000010'
@@ -205,36 +200,6 @@ insert into admission_offer (
         'waitlist', 'expired', :'seventhUserID', null, null, null,
         current_timestamp - interval '1 hour', null);
 
--- Badge award jobs: one pending for two hours, one processing, one failed, one completed
-insert into badge_award_job (
-    badge_award_job_id,
-    accepted_count,
-    actor_username,
-    awarded_count,
-    badge_snapshot,
-    community_id,
-    created_at,
-    group_id,
-    next_recipient_offset,
-    recipient_count,
-    status,
-
-    claim_id,
-    claimed_at,
-    completed_at
-) values
-    (:'pendingBadgeJobID', 1, 'queue-health-admin', 0, '{"name":"Pending"}', :'communityID',
-        current_timestamp - interval '2 hours', :'groupID', 0, 1, 'pending', null, null, null),
-    (:'processingBadgeJobID', 1, 'queue-health-admin', 0, '{"name":"Processing"}', :'communityID',
-        current_timestamp - interval '3 hours', :'groupID', 0, 1, 'processing',
-        :'processingBadgeJobClaimID', current_timestamp, null),
-    (:'failedBadgeJobID', 1, 'queue-health-admin', 0, '{"name":"Failed"}', :'communityID',
-        current_timestamp - interval '5 hours', :'groupID', 0, 1, 'failed', null, null,
-        current_timestamp),
-    (:'completedBadgeJobID', 1, 'queue-health-admin', 1, '{"name":"Completed"}', :'communityID',
-        current_timestamp - interval '4 hours', :'groupID', 1, 1, 'completed', null, null,
-        current_timestamp);
-
 -- Notifications: two pending, one processing, one failed, one delivery-unknown, one processed
 insert into notification (
     notification_id, created_at, delivery_attempts, delivery_claimed_at, delivery_status,
@@ -362,7 +327,7 @@ insert into payment_job (
 -- TESTS
 -- ============================================================================
 
--- Should count failed, pending and processing badge award jobs and age the oldest pending one
+-- GOUP does not include the upstream badge worker, so its compatibility payload stays empty
 select is(
     (
         select jsonb_build_object(
@@ -374,8 +339,8 @@ select is(
                 (get_worker_queue_health()->'badge_award_jobs'->>'oldest_pending_age_secs')::int / 60
         )
     ),
-    '{"failed": 1, "pending": 1, "processing": 1, "unknown": 0, "oldest_pending_age_minutes": 120}'::jsonb,
-    'Should count failed, pending and processing badge award jobs and age the oldest pending one'
+    '{"failed": 0, "pending": 0, "processing": 0, "unknown": 0, "oldest_pending_age_minutes": null}'::jsonb,
+    'Should return an empty compatibility payload when the badge worker is absent'
 );
 
 -- Should count overdue enrollment admission offers and checkout holds including lapsed-offer holds

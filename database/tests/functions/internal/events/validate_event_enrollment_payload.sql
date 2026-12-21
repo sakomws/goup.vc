@@ -3,7 +3,7 @@
 -- ============================================================================
 
 begin;
-select plan(3);
+select plan(4);
 
 -- ============================================================================
 -- TESTS
@@ -13,6 +13,12 @@ select plan(3);
 select lives_ok(
     $$select validate_event_enrollment_payload(false, null, false)$$,
     'Should accept default enrollment settings'
+);
+
+-- Should keep approval configuration valid with an empty ticket inventory
+select lives_ok(
+    $$select validate_event_enrollment_payload(true, '[]'::jsonb, false)$$,
+    'Should keep approval configuration valid with an empty ticket inventory'
 );
 
 -- Should reject waitlists for approval-required events

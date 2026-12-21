@@ -20,8 +20,11 @@ use axum::{
     Router,
     extract::{DefaultBodyLimit, FromRef, MatchedPath, Request, State as AxumState},
     http::{
-        HeaderName, HeaderValue, Method, StatusCode, Uri,
-        header::{CACHE_CONTROL, CONTENT_TYPE, HOST, VARY},
+        HeaderMap, HeaderName, HeaderValue, Method, StatusCode, Uri,
+        header::{
+            CACHE_CONTROL, CONTENT_TYPE, HOST, ORIGIN, REFERER, REFERRER_POLICY,
+            STRICT_TRANSPORT_SECURITY, VARY, X_CONTENT_TYPE_OPTIONS, X_FRAME_OPTIONS,
+        },
     },
     middleware::{self, Next},
     response::{IntoResponse, Redirect, Response},
@@ -33,7 +36,7 @@ use ocg_assets::{COMMIT_SHA, StaticFile};
 use tokio::sync::RwLock;
 use tower::ServiceBuilder;
 use tower_http::{set_header::SetResponseHeaderLayer, trace::TraceLayer};
-use tracing::instrument;
+use tracing::{error, instrument};
 
 use crate::{
     activity_tracker::DynActivityTracker,
@@ -43,7 +46,7 @@ use crate::{
     handlers::{
         alliance,
         auth::{self, LOG_IN_URL},
-        distribution, event, group, images, meetings, payments, site,
+        distribution, event, group, images, meetings, payments, request_matches_site, site,
     },
     services::{
         event_discovery::ManualEventDiscovery,
@@ -110,6 +113,13 @@ pub(crate) const COMMIT_SHA_HEADER: &str = "x-ocg-commit-sha";
 /// Header used to request an application-level page refresh for `ocgFetch`.
 const OCG_REFRESH_HEADER: &str = "x-ocg-refresh";
 
+/// Permissions-Policy header name.
+const PERMISSIONS_POLICY: HeaderName = HeaderName::from_static("permissions-policy");
+
+/// Permissions-Policy header value allowing camera access only on the site itself.
+const PERMISSIONS_POLICY_VALUE: &str =
+    "camera=(self), microphone=(), geolocation=(), payment=(), usb=()";
+
 /// Headers for public shared-cache responses without additional headers.
 pub(crate) const PUBLIC_SHARED_CACHE_HEADERS: [(HeaderName, &str); 2] = [
     (CACHE_CONTROL, CACHE_CONTROL_PUBLIC_SHARED),
@@ -119,6 +129,27 @@ pub(crate) const PUBLIC_SHARED_CACHE_HEADERS: [(HeaderName, &str); 2] = [
 /// Vary header value for public shared-cache responses.
 pub(crate) const PUBLIC_SHARED_CACHE_VARY: &str =
     "cookie, x-ocg-commit-sha, hx-request, x-ocg-fetch";
+
+/// Referrer-Policy header value applied to every response.
+const REFERRER_POLICY_VALUE: &str = "strict-origin-when-cross-origin";
+
+/// Strict-Transport-Security header value applied when `base_url` uses HTTPS.
+const STRICT_TRANSPORT_SECURITY_VALUE: &str = "max-age=31536000";
+
+/// X-Content-Type-Options header value applied to every response.
+const X_CONTENT_TYPE_OPTIONS_VALUE: &str = "nosniff";
+
+/// X-Frame-Options header value applied to every response.
+const X_FRAME_OPTIONS_VALUE: &str = "DENY";
+
+/// Policy controlling how unsafe requests without browser origin headers are handled.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum OriginPolicy {
+    /// Allow headerless API clients while rejecting explicit cross-site requests.
+    AllowHeaderless,
+    /// Require trustworthy same-origin browser evidence.
+    RequireEvidence,
+}
 
 /// Shared state for the router.
 #[derive(Clone, FromRef)]
@@ -438,7 +469,6 @@ pub(crate) async fn setup(
             login_url = LOG_IN_URL,
             redirect_field = "next_url"
         ))
-        .nest("/api/v1", api_router)
         // Global site routes (no alliance prefix)
         .route("/", get(site::home::page))
         .route(
@@ -600,7 +630,22 @@ pub(crate) async fn setup(
     router = router
         .route("/log-out", get(auth::log_out))
         .route("/section/user-menu", get(auth::user_menu_section))
-        .route("/sign-up", get(auth::sign_up_page));
+        .route("/sign-up", get(auth::sign_up_page))
+        .route_layer(middleware::from_fn_with_state(
+            state.clone(),
+            enforce_browser_same_origin,
+        ));
+
+    // Bearer-token API clients may omit browser origin headers, but explicit
+    // cross-site browser requests remain forbidden.
+    let api_router =
+        Router::new()
+            .nest("/api/v1", api_router)
+            .route_layer(middleware::from_fn_with_state(
+                state.clone(),
+                enforce_api_origin,
+            ));
+    router = router.merge(api_router);
 
     // Setup Zoom webhook route if enabled in configuration
     if zoom_enabled {
@@ -623,16 +668,46 @@ pub(crate) async fn setup(
             CACHE_CONTROL,
             HeaderValue::from_static(CACHE_CONTROL_PRIVATE_NO_STORE),
         ))
-        .layer(middleware::from_fn_with_state(
-            state.clone(),
-            redirect_old_hosts,
-        ))
+        .layer(middleware::from_fn(add_agent_discovery_links))
+        .layer(middleware::from_fn(refresh_stale_clients));
+
+    // HSTS is host-scoped, so apply it to canonical HTTPS responses and valid
+    // custom-domain responses, but not legacy-host redirects.
+    if is_https_base_url(&state.server_cfg.base_url) {
+        router = router.layer(SetResponseHeaderLayer::if_not_present(
+            STRICT_TRANSPORT_SECURITY,
+            HeaderValue::from_static(STRICT_TRANSPORT_SECURITY_VALUE),
+        ));
+    }
+
+    router = router
         .layer(middleware::from_fn_with_state(
             state.clone(),
             route_custom_domains,
         ))
-        .layer(middleware::from_fn(add_agent_discovery_links))
-        .layer(middleware::from_fn(refresh_stale_clients))
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            redirect_old_hosts,
+        ))
+        .layer(
+            ServiceBuilder::new()
+                .layer(SetResponseHeaderLayer::if_not_present(
+                    PERMISSIONS_POLICY,
+                    HeaderValue::from_static(PERMISSIONS_POLICY_VALUE),
+                ))
+                .layer(SetResponseHeaderLayer::if_not_present(
+                    REFERRER_POLICY,
+                    HeaderValue::from_static(REFERRER_POLICY_VALUE),
+                ))
+                .layer(SetResponseHeaderLayer::if_not_present(
+                    X_CONTENT_TYPE_OPTIONS,
+                    HeaderValue::from_static(X_CONTENT_TYPE_OPTIONS_VALUE),
+                ))
+                .layer(SetResponseHeaderLayer::if_not_present(
+                    X_FRAME_OPTIONS,
+                    HeaderValue::from_static(X_FRAME_OPTIONS_VALUE),
+                )),
+        )
         .layer(middleware::from_fn(record_http_metrics));
 
     Ok(router.with_state(state))
@@ -714,6 +789,47 @@ async fn static_handler(uri: Uri) -> impl IntoResponse {
 }
 
 // Middleware.
+
+/// Rejects explicit cross-site API requests while allowing headerless clients.
+async fn enforce_api_origin(
+    AxumState(server_cfg): AxumState<HttpServerConfig>,
+    request: Request,
+    next: Next,
+) -> Response {
+    enforce_origin_policy(&server_cfg, OriginPolicy::AllowHeaderless, request, next).await
+}
+
+/// Rejects unsafe browser requests without trustworthy same-origin evidence.
+async fn enforce_browser_same_origin(
+    AxumState(server_cfg): AxumState<HttpServerConfig>,
+    request: Request,
+    next: Next,
+) -> Response {
+    enforce_origin_policy(&server_cfg, OriginPolicy::RequireEvidence, request, next).await
+}
+
+/// Applies the requested origin policy before invoking the next service.
+async fn enforce_origin_policy(
+    server_cfg: &HttpServerConfig,
+    policy: OriginPolicy,
+    request: Request,
+    next: Next,
+) -> Response {
+    let allowed =
+        match browser_request_allowed(server_cfg, request.method(), request.headers(), policy) {
+            Ok(allowed) => allowed,
+            Err(err) => {
+                error!(error = %format_args!("{err:#}"), "error checking request origin");
+                return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+            }
+        };
+
+    if allowed {
+        next.run(request).await
+    } else {
+        StatusCode::FORBIDDEN.into_response()
+    }
+}
 
 async fn cached_custom_domain(db: &DynDB, hostname: &str) -> Result<Option<CustomDomainTarget>> {
     if let Some(entry) = CUSTOM_DOMAIN_CACHE.read().await.get(hostname)
@@ -979,6 +1095,51 @@ fn stale_client_refresh_response(is_htmx: bool, is_ocg_fetch: bool) -> axum::res
 }
 
 // Helpers.
+
+/// Returns whether a request passes the configured browser-origin policy.
+fn browser_request_allowed(
+    server_cfg: &HttpServerConfig,
+    method: &Method,
+    headers: &HeaderMap,
+    policy: OriginPolicy,
+) -> Result<bool> {
+    if matches!(
+        *method,
+        Method::GET | Method::HEAD | Method::OPTIONS | Method::TRACE
+    ) {
+        return Ok(true);
+    }
+
+    let fetch_sites: Vec<_> = headers.get_all("sec-fetch-site").iter().collect();
+    if fetch_sites.iter().any(|value| {
+        value
+            .to_str()
+            .is_ok_and(|value| value.eq_ignore_ascii_case("cross-site"))
+    }) {
+        return Ok(false);
+    }
+
+    let has_explicit_origin = headers.contains_key(ORIGIN) || headers.contains_key(REFERER);
+    if !has_explicit_origin {
+        if fetch_sites.is_empty() {
+            return Ok(policy == OriginPolicy::AllowHeaderless);
+        }
+        return Ok(fetch_sites.iter().all(|value| {
+            value
+                .to_str()
+                .is_ok_and(|value| value.eq_ignore_ascii_case("same-origin"))
+        }));
+    }
+
+    request_matches_site(server_cfg, headers)
+}
+
+/// Returns whether the configured base URL uses HTTPS.
+fn is_https_base_url(base_url: &str) -> bool {
+    base_url
+        .get(..8)
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case("https://"))
+}
 
 /// Returns the `serde_qs` configuration for query string parsing.
 pub(crate) use ocg_core::types::search::serde_qs_config;

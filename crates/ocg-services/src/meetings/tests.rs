@@ -739,7 +739,9 @@ async fn test_worker_sync_meeting_non_retryable_error_records_error() {
     db.expect_set_meeting_error()
         .times(1)
         .withf(move |m, err| {
-            m.meeting_id == Some(meeting_id) && err.contains("invalid meeting data")
+            m.meeting_id == Some(meeting_id)
+                && err
+                    == "Could not synchronize the meeting with the provider. Please try again later or contact an administrator."
         })
         .returning(|_, _| Ok(()));
     let db: DynDB = Arc::new(db);
@@ -760,6 +762,59 @@ async fn test_worker_sync_meeting_non_retryable_error_records_error() {
     let synced = worker.sync_meeting().await.unwrap();
 
     // Check result matches expectations
+    assert!(synced);
+}
+
+#[tokio::test]
+async fn test_worker_sync_meeting_credentials_error_fails_fast_with_generic_error() {
+    // Setup identifiers and data structures on attempt 1
+    let meeting_id = Uuid::new_v4();
+    let starts_at = chrono::DateTime::from_timestamp(1_900_025_000, 0).unwrap();
+    let meeting = Meeting {
+        duration: Some(Duration::from_mins(30)),
+        meeting_id: Some(meeting_id),
+        provider_meeting_id: None,
+        starts_at: Some(starts_at),
+        ..Default::default()
+    };
+
+    // Setup database mock: bad credentials fail fast without retrying and never leak details
+    let mut db = MockDB::new();
+    db.expect_claim_meeting_out_of_sync()
+        .times(1)
+        .returning(move || Ok(Some(meeting.clone())));
+    db.expect_assign_zoom_host_user()
+        .times(1)
+        .returning(|_, _, _, _, _| Ok(Some("host@example.com".to_string())));
+    db.expect_release_meeting_sync_claim().never();
+    db.expect_set_meeting_error()
+        .times(1)
+        .withf(move |m, err| {
+            m.meeting_id == Some(meeting_id)
+                && err == "The meeting provider is currently unavailable. Please try again later or contact an administrator."
+                && !err.contains("client_secret")
+                && !err.contains("invalid_client")
+        })
+        .returning(|_, _| Ok(()));
+    let db: DynDB = Arc::new(db);
+
+    // Setup meetings provider mock returning invalid OAuth credentials
+    let mut mp = MockMeetingsProvider::new();
+    mp.expect_create_meeting().times(1).returning(|_| {
+        Box::pin(async {
+            Err(MeetingProviderError::Credentials(
+                "zoom token error (HTTP 400): invalid_client - Invalid client_id or client_secret"
+                    .to_string(),
+            ))
+        })
+    });
+
+    // Setup worker and sync meeting
+    let mp: DynMeetingsProvider = Arc::new(mp);
+    let mut worker = sample_sync_worker(db, mp);
+    let synced = worker.sync_meeting().await.unwrap();
+
+    // Check invalid credentials failed fast on attempt 1
     assert!(synced);
 }
 
@@ -787,7 +842,9 @@ async fn test_worker_sync_meeting_no_slots_available_records_error() {
     db.expect_set_meeting_error()
         .times(1)
         .withf(move |m, err| {
-            m.meeting_id == Some(meeting_id) && err.contains("no meeting slots available")
+            m.meeting_id == Some(meeting_id)
+                && err
+                    == "No meeting slots are available for this time slot. Try a different time or use a manual meeting link."
         })
         .returning(|_, _| Ok(()));
     let db: DynDB = Arc::new(db);
@@ -858,7 +915,9 @@ async fn test_worker_sync_meeting_provider_not_configured_records_error() {
     db.expect_set_meeting_error()
         .times(1)
         .withf(move |m, err| {
-            m.meeting_id == Some(meeting_id) && err.contains("provider not configured")
+            m.meeting_id == Some(meeting_id)
+                && err
+                    == "The meeting provider is currently unavailable. Please try again later or contact an administrator."
         })
         .returning(|_, _| Ok(()));
     let db: DynDB = Arc::new(db);

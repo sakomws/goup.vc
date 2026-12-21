@@ -3,7 +3,7 @@
 -- ============================================================================
 
 begin;
-select plan(328);
+select plan(329);
 
 -- ============================================================================
 -- VARIABLES
@@ -320,6 +320,7 @@ select has_function('resolve_active_custom_domain', array['text']::name[]);
 select has_function('request_group_member_phone', array['uuid', 'uuid', 'uuid']::name[]);
 select has_function('resolve_unique_username', array['text', 'uuid']::name[]);
 select has_function('resubmit_cfs_submission', array['uuid', 'uuid']::name[]);
+select has_function('retry_event_meeting_sync', array['uuid', 'uuid', 'uuid']::name[]);
 select has_function('search_event_attendees', array['uuid', 'jsonb']::name[]);
 select has_function('search_event_invitation_requests', array['uuid', 'jsonb']::name[]);
 select has_function('search_event_waitlist', array['uuid', 'jsonb']::name[]);

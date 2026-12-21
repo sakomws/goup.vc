@@ -140,12 +140,28 @@ begin
     end if;
 
     -- Enforce ticketing transition rules
-    if v_ticket_types is not null and not v_was_ticketed and v_has_existing_attendees then
+    if jsonb_array_length(coalesce(v_ticket_types, '[]'::jsonb)) > 0
+       and not v_was_ticketed
+       and v_has_existing_attendees then
         raise exception 'ticketed events require an empty attendee list' using errcode = 'OCG01';
     end if;
 
-    if v_ticket_types is not null and v_has_waitlist_entries then
+    if jsonb_array_length(coalesce(v_ticket_types, '[]'::jsonb)) > 0
+       and v_has_waitlist_entries then
         raise exception 'ticketed events cannot have existing waitlist entries' using errcode = 'OCG01';
+    end if;
+
+    -- Preserve purchased inventory errors before empty ticket payloads are
+    -- treated as ticketless by the shared relationship validator.
+    if jsonb_array_length(coalesce(v_ticket_types, '[]'::jsonb)) = 0
+       and exists (
+            select 1
+            from event_purchase ep
+            join event_ticket_type ett
+                on ett.event_ticket_type_id = ep.event_ticket_type_id
+            where ett.event_id = p_event_id
+       ) then
+        raise exception 'ticket types with purchases cannot be removed; deactivate them instead' using errcode = 'OCG01';
     end if;
 
     -- Validate enrollment and ticketing payload rules

@@ -4,7 +4,17 @@ returns void as $$
 declare
     v_ticket_type jsonb;
 begin
+    -- Missing and explicitly empty ticket inventories are valid while an event
+    -- is being prepared; public registration remains closed in that state.
     if p_ticket_types is null then
+        return;
+    end if;
+
+    if jsonb_typeof(p_ticket_types) is distinct from 'array' then
+        raise exception 'ticket_types must be an array' using errcode = 'OCG01';
+    end if;
+
+    if jsonb_array_length(p_ticket_types) = 0 then
         return;
     end if;
 

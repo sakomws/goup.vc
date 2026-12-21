@@ -12,6 +12,184 @@ use crate::{
 
 use super::*;
 
+#[test]
+fn test_hsts_base_url_scheme_detection() {
+    assert!(is_https_base_url("https://example.test"));
+    assert!(is_https_base_url("HTTPS://example.test"));
+    assert!(!is_https_base_url("http://localhost:9000"));
+    assert!(!is_https_base_url("not-a-url"));
+}
+
+#[tokio::test]
+async fn test_browser_origin_guard_fails_closed_and_api_policy_allows_headerless_clients() {
+    let server_cfg = HttpServerConfig {
+        base_url: "https://example.test".to_string(),
+        ..Default::default()
+    };
+    let guarded = Router::new()
+        .route(
+            "/",
+            post(|| async { StatusCode::NO_CONTENT })
+                .put(|| async { StatusCode::NO_CONTENT })
+                .delete(|| async { StatusCode::NO_CONTENT }),
+        )
+        .route_layer(middleware::from_fn_with_state(
+            server_cfg.clone(),
+            enforce_browser_same_origin,
+        ));
+
+    for method in [Method::POST, Method::PUT, Method::DELETE] {
+        let response = guarded
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(method)
+                    .uri("/")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    }
+
+    let same_origin = guarded
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/")
+                .header("Sec-Fetch-Site", "same-origin")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(same_origin.status(), StatusCode::NO_CONTENT);
+
+    let api = Router::new()
+        .route("/", post(|| async { StatusCode::NO_CONTENT }))
+        .route_layer(middleware::from_fn_with_state(
+            server_cfg,
+            enforce_api_origin,
+        ));
+    let headerless = api
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(headerless.status(), StatusCode::NO_CONTENT);
+    let cross_site = api
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/")
+                .header("Sec-Fetch-Site", "cross-site")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(cross_site.status(), StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn test_browser_origin_guard_rejects_conflicting_or_foreign_evidence() {
+    let server_cfg = HttpServerConfig {
+        base_url: "https://example.test".to_string(),
+        ..Default::default()
+    };
+    let router = Router::new()
+        .route("/", post(|| async { StatusCode::NO_CONTENT }))
+        .route_layer(middleware::from_fn_with_state(
+            server_cfg,
+            enforce_browser_same_origin,
+        ));
+
+    for request in [
+        Request::builder()
+            .method(Method::POST)
+            .uri("/")
+            .header("Sec-Fetch-Site", "same-origin")
+            .header("Sec-Fetch-Site", "cross-site")
+            .body(Body::empty())
+            .unwrap(),
+        Request::builder()
+            .method(Method::POST)
+            .uri("/")
+            .header(ORIGIN, "https://attacker.test")
+            .body(Body::empty())
+            .unwrap(),
+    ] {
+        let response = router.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    }
+}
+
+#[tokio::test]
+async fn test_global_security_headers_and_host_scoped_hsts() {
+    let router = TestRouterBuilder::new(MockDB::new(), MockNotificationsManager::new())
+        .with_server_cfg(HttpServerConfig {
+            base_url: "https://example.test".to_string(),
+            redirect_hosts: Some(vec!["old.example.test".to_string()]),
+            ..Default::default()
+        })
+        .without_same_origin_browser_header()
+        .build()
+        .await;
+
+    for (request, expected_status, expect_hsts) in [
+        (
+            Request::builder().uri("/health-check").body(Body::empty()).unwrap(),
+            StatusCode::OK,
+            true,
+        ),
+        (
+            Request::builder()
+                .method(Method::POST)
+                .uri("/jobs/mock-interviews/request")
+                .body(Body::empty())
+                .unwrap(),
+            StatusCode::FORBIDDEN,
+            true,
+        ),
+        (
+            Request::builder()
+                .uri("/health-check")
+                .header(HOST, "old.example.test")
+                .body(Body::empty())
+                .unwrap(),
+            StatusCode::PERMANENT_REDIRECT,
+            false,
+        ),
+    ] {
+        let response = router.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), expected_status);
+        assert_eq!(
+            response.headers().get("x-content-type-options").unwrap(),
+            "nosniff"
+        );
+        assert_eq!(response.headers().get("x-frame-options").unwrap(), "DENY");
+        assert_eq!(
+            response.headers().get("referrer-policy").unwrap(),
+            "strict-origin-when-cross-origin"
+        );
+        assert_eq!(
+            response.headers().get("permissions-policy").unwrap(),
+            "camera=(self), microphone=(), geolocation=(), payment=(), usb=()"
+        );
+        assert_eq!(
+            response.headers().get("strict-transport-security").is_some(),
+            expect_hsts
+        );
+    }
+}
+
 #[tokio::test]
 async fn test_legacy_opportunities_brand_path_redirects_to_goup_brand() {
     let router = TestRouterBuilder::new(MockDB::new(), MockNotificationsManager::new())
