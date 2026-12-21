@@ -11,6 +11,24 @@ Session cookies are configured in `ocg-server/src/auth.rs` with:
 - `Secure: true` in production (configurable via `server.cookie.secure`)
 - 7-day inactivity expiry
 
+## Browser request and response protections
+
+Unsafe browser routes require trustworthy same-origin evidence from
+`Sec-Fetch-Site`, `Origin`, or `Referer`; requests with no such evidence fail
+closed. Bearer-token API routes continue to accept headerless non-browser
+clients, but reject explicit cross-site browser signals. Signed webhook routes
+remain exempt from the browser guard.
+
+All responses include `X-Content-Type-Options: nosniff`,
+`X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`,
+and a restrictive `Permissions-Policy`. Canonical responses also include
+`Strict-Transport-Security: max-age=31536000` when `server.base_url` uses
+HTTPS. Legacy-host redirects intentionally omit HSTS because that policy is
+scoped to the hostname receiving the response.
+
+`server.disable_referer_checks` disables origin validation and logs a startup
+warning. It is intended only for local troubleshooting.
+
 ## OAuth providers
 
 Three OAuth providers are supported: GitHub (OAuth 2.0), Google (OIDC), and LinkedIn (OAuth 2.0). Each is optional and configured independently. OAuth state parameters are validated on callback to prevent CSRF.
