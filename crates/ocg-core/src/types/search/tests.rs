@@ -1,4 +1,5 @@
 use axum::http::HeaderValue;
+use chrono::Months;
 
 use super::*;
 
@@ -51,33 +52,24 @@ fn test_events_filters_new_list_extracts_location_from_headers() {
 }
 
 #[test]
-fn test_events_filters_new_list_sets_default_date_range_when_missing() {
-    // Capture the time before
-    let before = Utc::now().date_naive();
-
-    // Create filters
+fn test_events_filters_new_list_defaults_to_upcoming_events() {
     let filters = SearchEventsFilters::new(&HeaderMap::new(), "view_mode=list")
         .expect("filters to be created");
 
-    // Capture the time after
-    let after = Utc::now().date_naive();
-
-    // Parse the dates from the filters
-    let date_from = filters.date_from.as_ref().expect("date_from to exist");
-    let date_to = filters.date_to.as_ref().expect("date_to to exist");
-    let date_from = NaiveDate::parse_from_str(date_from, "%Y-%m-%d").expect("valid date");
-    let date_to = NaiveDate::parse_from_str(date_to, "%Y-%m-%d").expect("valid date");
-    let expected_date_to = date_from
-        .checked_add_months(Months::new(12))
-        .expect("valid future date");
-
-    // Check filters match expected values
     assert_eq!(filters.view_mode, Some(ViewMode::List));
-    assert!(
-        date_from == before || date_from == after,
-        "date_from should match today"
-    );
-    assert_eq!(date_to, expected_date_to);
+    assert_eq!(filters.date_from, None);
+    assert_eq!(filters.date_to, None);
+    assert_eq!(filters.upcoming_only, Some(true));
+}
+
+#[test]
+fn test_events_filters_new_list_treats_blank_dates_as_missing() {
+    let filters = SearchEventsFilters::new(&HeaderMap::new(), "date_from=&date_to=&view_mode=list")
+        .expect("filters to be created");
+
+    assert_eq!(filters.date_from, None);
+    assert_eq!(filters.date_to, None);
+    assert_eq!(filters.upcoming_only, Some(true));
 }
 
 #[test]
@@ -111,6 +103,7 @@ fn test_events_filters_new_calendar_sets_month_date_range() {
     assert_eq!(filters.view_mode, Some(ViewMode::Calendar));
     assert_eq!(filters.limit, Some(100));
     assert_eq!(filters.offset, Some(0));
+    assert_eq!(filters.upcoming_only, None);
     assert!(
         date_from == month_first_day_before || date_from == month_first_day_after,
         "date_from should match the first day of the current month"
@@ -130,7 +123,34 @@ fn test_events_filters_new_list_uses_provided_date_range() {
     // Check filters match expected values
     assert_eq!(filters.date_from.as_deref(), Some("2031-01-15"));
     assert_eq!(filters.date_to.as_deref(), Some("2031-02-20"));
+    assert_eq!(filters.upcoming_only, None);
     assert_eq!(filters.view_mode, Some(ViewMode::List));
+}
+
+#[test]
+fn test_events_filters_new_list_disables_upcoming_for_past_date_to() {
+    let yesterday = Utc::now()
+        .date_naive()
+        .pred_opt()
+        .expect("yesterday to exist")
+        .to_string();
+    let filters = SearchEventsFilters::new(
+        &HeaderMap::new(),
+        &format!("date_to={yesterday}&view_mode=list"),
+    )
+    .expect("filters to be created");
+
+    assert_eq!(filters.date_from, None);
+    assert_eq!(filters.date_to.as_deref(), Some(yesterday.as_str()));
+    assert_eq!(filters.upcoming_only, None);
+}
+
+#[test]
+fn test_events_filters_new_ignores_client_upcoming_only() {
+    let filters = SearchEventsFilters::new(&HeaderMap::new(), "upcoming_only=false&view_mode=list")
+        .expect("filters to be created");
+
+    assert_eq!(filters.upcoming_only, Some(true));
 }
 
 #[test]
@@ -158,6 +178,7 @@ fn test_events_filters_new_map_sets_bbox_and_pagination() {
     assert_eq!(filters.bbox_ne_lon, Some(10.0));
     assert_eq!(filters.bbox_sw_lat, Some(40.0));
     assert_eq!(filters.bbox_sw_lon, Some(5.0));
+    assert_eq!(filters.upcoming_only, Some(true));
 }
 
 #[test]
@@ -199,12 +220,7 @@ fn test_events_filters_to_raw_query_preserves_custom_values() {
 
 #[test]
 fn test_events_filters_to_raw_query_resets_default_values() {
-    // Prepare filters
-    let date_from = Utc::now().date_naive();
-    let date_to = date_from.checked_add_months(Months::new(12)).expect("valid date");
     let filters = SearchEventsFilters {
-        date_from: Some(date_from.to_string()),
-        date_to: Some(date_to.to_string()),
         event_category: vec!["meetup".to_string()],
         include_bbox: Some(true),
         kind: vec![EventKind::InPerson],
@@ -214,6 +230,7 @@ fn test_events_filters_to_raw_query_resets_default_values() {
         offset: Some(5),
         sort_by: Some("date".to_string()),
         ts_query: Some("rust".to_string()),
+        upcoming_only: Some(true),
         view_mode: Some(ViewMode::List),
         ..Default::default()
     };
@@ -228,11 +245,10 @@ fn test_events_filters_to_raw_query_resets_default_values() {
     assert!(query.contains("offset=5"));
     assert!(query.contains("ts_query=rust"));
     assert!(query.contains("view_mode=list"));
-    assert!(!query.contains("date_from"));
-    assert!(!query.contains("date_to"));
     assert!(!query.contains("latitude"));
     assert!(!query.contains("longitude"));
     assert!(!query.contains("sort_by"));
+    assert!(!query.contains("upcoming_only"));
 }
 
 #[test]

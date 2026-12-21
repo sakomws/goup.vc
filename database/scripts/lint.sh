@@ -20,6 +20,7 @@
 #     payments/refund_worker_lifecycle.sql lifecycle suite are allowed).
 #   - Functions under functions/internal/ are SQL-only helpers: the Rust
 #     crates never call them (contract tests excepted).
+#   - Shared read helpers called from parallel-planned queries stay parallel safe.
 #
 # Test rules:
 #   - pgTAP function tests run in parallel against one database, so they must
@@ -170,6 +171,12 @@ fi
 for file in $(find "$database_dir/migrations" -name '*.sql' -exec grep -lE '\bfx_[a-z_]+\(' {} +); do
     fail "$file references a test fixture function; fx_* functions are installed by the test recipes only"
 done
+
+# Helpers used by parallel-planned reads must remain parallel safe
+if ! grep -qE '^\$\$ language sql [a-z]+ parallel safe;$' \
+    "$functions_dir/internal/events/event_effective_ends_at.sql"; then
+    fail "$functions_dir/internal/events/event_effective_ends_at.sql must stay parallel safe; parallel-planned reads call it"
+fi
 
 if [ "$status" -eq 0 ]; then
     echo "database lint passed"
