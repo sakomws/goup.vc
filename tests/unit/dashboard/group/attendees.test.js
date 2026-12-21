@@ -759,6 +759,61 @@ describe("dashboard group attendees", () => {
     expect(document.getElementById("submit-attendee-notification")?.disabled).to.equal(false);
   });
 
+  it("requires choosing immediate or scheduled delivery before attendee email submission", () => {
+    document.body.innerHTML = attendeeNotificationMarkup(`
+      <button
+        type="button"
+        data-attendee-notification-open
+        data-event-id="event-42"
+        data-notification-scope="all"
+        data-notification-recipient-total="3"
+      >
+        Send email
+      </button>
+      <select id="attendee-notification-delivery-mode" required>
+        <option value="" selected disabled>Choose when to send</option>
+        <option value="now">Send now</option>
+        <option value="scheduled">Schedule for later</option>
+      </select>
+      <div id="attendee-notification-schedule-fields" class="hidden">
+        <input id="attendee-notification-scheduled-local" type="datetime-local" />
+      </div>
+      <span id="attendee-notification-submit-label">Send email</span>
+    `);
+
+    initializeAttendeesUi();
+    document.querySelector("[data-attendee-notification-open]")?.click();
+
+    const deliveryMode = document.getElementById("attendee-notification-delivery-mode");
+    const form = document.getElementById("attendee-notification-form");
+    const scheduleFields = document.getElementById("attendee-notification-schedule-fields");
+    const scheduledLocal = document.getElementById("attendee-notification-scheduled-local");
+    const submit = document.getElementById("submit-attendee-notification");
+    const submitLabel = document.getElementById("attendee-notification-submit-label");
+
+    expect(deliveryMode.value).to.equal("");
+    expect(form.hasAttribute("hx-post")).to.equal(false);
+    expect(submit.disabled).to.equal(true);
+    expect(submitLabel.textContent).to.equal("Choose delivery");
+
+    deliveryMode.value = "scheduled";
+    deliveryMode.dispatchEvent(new Event("change", { bubbles: true }));
+
+    expect(form.getAttribute("hx-post")).to.equal("/dashboard/group/notifications/event-42/scheduled");
+    expect(scheduleFields.classList.contains("hidden")).to.equal(false);
+    expect(scheduledLocal.required).to.equal(true);
+    expect(submit.disabled).to.equal(false);
+    expect(submitLabel.textContent).to.equal("Schedule email");
+
+    deliveryMode.value = "now";
+    deliveryMode.dispatchEvent(new Event("change", { bubbles: true }));
+
+    expect(form.getAttribute("hx-post")).to.equal("/dashboard/group/notifications/event-42");
+    expect(scheduleFields.classList.contains("hidden")).to.equal(true);
+    expect(scheduledLocal.required).to.equal(false);
+    expect(submitLabel.textContent).to.equal("Send email");
+  });
+
   it("opens the attendee answers modal with copied answers", () => {
     // Render the attendee answers trigger and modal.
     document.body.innerHTML = `
@@ -1235,5 +1290,4 @@ describe("dashboard group attendees", () => {
       icon: "error",
     });
   });
-
 });

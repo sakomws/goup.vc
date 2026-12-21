@@ -43,6 +43,7 @@ const getAttendeeNotificationControls = (root) => ({
   scheduledLocal: getElementById(root, "attendee-notification-scheduled-local"),
   selectedFields: getElementById(root, "attendee-notification-selected-fields"),
   submit: getElementById(root, "submit-attendee-notification"),
+  submitLabel: getElementById(root, "attendee-notification-submit-label"),
 });
 
 /**
@@ -137,6 +138,25 @@ const renderNotificationRecipientFields = (root, recipients) => {
 const formatRecipientCount = (count, singular, plural) => `${count} ${count === 1 ? singular : plural}`;
 
 /**
+ * Disable submission until recipients and an explicit delivery mode are set.
+ * @param {Document|Element} root Query root.
+ * @returns {void}
+ */
+const updateNotificationSubmitState = (root) => {
+  const { deliveryMode, recipientScope, selectedFields, submit } = getAttendeeNotificationControls(root);
+  if (!submit) return;
+
+  const baseDisabled = submit.dataset.notificationBaseDisabled?.trim() === "true";
+  const selectedRecipientCount =
+    selectedFields?.querySelectorAll('input[name^="recipient_user_ids"]').length || 0;
+  const missingRecipients = recipientScope?.value === "selected" && selectedRecipientCount === 0;
+  const deliveryModeSelected =
+    !deliveryMode || deliveryMode.value === "now" || deliveryMode.value === "scheduled";
+
+  submit.disabled = baseDisabled || missingRecipients || !deliveryModeSelected;
+};
+
+/**
  * Configure the compose modal recipient scope, copy, and hidden fields.
  * @param {Document|Element} root Query root.
  * @param {Object} config Recipient configuration.
@@ -146,7 +166,7 @@ const formatRecipientCount = (count, singular, plural) => `${count} ${count === 
  * @returns {void}
  */
 const setNotificationRecipients = (root, { scope, allRecipientTotal = 0, recipients = [] }) => {
-  const { recipientScope, recipientSummary, submit } = getAttendeeNotificationControls(root);
+  const { recipientScope, recipientSummary } = getAttendeeNotificationControls(root);
   const normalizedScope = scope === "selected" ? "selected" : "all";
 
   if (recipientScope) {
@@ -170,10 +190,7 @@ const setNotificationRecipients = (root, { scope, allRecipientTotal = 0, recipie
     }
   }
 
-  if (submit) {
-    const baseDisabled = submit.dataset.notificationBaseDisabled?.trim() === "true";
-    submit.disabled = baseDisabled || (normalizedScope === "selected" && recipients.length === 0);
-  }
+  updateNotificationSubmitState(root);
 };
 
 /**
@@ -197,11 +214,14 @@ const setNotificationEndpoint = (root, eventId) => {
  * @returns {void}
  */
 const applyNotificationDeliveryMode = (root) => {
-  const { deliveryMode, form, scheduleFields, scheduledLocal } = getAttendeeNotificationControls(root);
+  const { deliveryMode, form, scheduleFields, scheduledLocal, submitLabel } =
+    getAttendeeNotificationControls(root);
   if (!form) return;
 
   const eventId = form.dataset.eventId || "";
-  const scheduled = deliveryMode?.value === "scheduled";
+  const mode = deliveryMode?.value || (deliveryMode ? "" : "now");
+  const scheduled = mode === "scheduled";
+  const deliveryModeSelected = mode === "now" || scheduled;
 
   setElementHidden(scheduleFields, !scheduled);
   if (scheduledLocal) {
@@ -217,7 +237,7 @@ const applyNotificationDeliveryMode = (root) => {
     }
   }
 
-  if (!eventId) {
+  if (!eventId || !deliveryModeSelected) {
     form.removeAttribute("hx-post");
   } else {
     form.setAttribute(
@@ -227,6 +247,12 @@ const applyNotificationDeliveryMode = (root) => {
         : `/dashboard/group/notifications/${eventId}`,
     );
   }
+
+  if (submitLabel) {
+    submitLabel.textContent =
+      mode === "scheduled" ? "Schedule email" : mode === "now" ? "Send email" : "Choose delivery";
+  }
+  updateNotificationSubmitState(root);
 
   if (window.htmx && typeof window.htmx.process === "function") {
     window.htmx.process(form);
@@ -239,7 +265,7 @@ const applyNotificationDeliveryMode = (root) => {
  * @returns {void}
  */
 const resetNotificationForm = (root) => {
-  const { form, recipientSummary, submit } = getAttendeeNotificationControls(root);
+  const { form, recipientSummary } = getAttendeeNotificationControls(root);
   const allRecipientTotal = Number(recipientSummary?.dataset.allRecipientTotal || 0);
 
   form?.reset();
@@ -249,9 +275,6 @@ const resetNotificationForm = (root) => {
     recipients: [],
     scope: "all",
   });
-  if (submit) {
-    submit.dataset.notificationBaseDisabled = submit.disabled ? "true" : "false";
-  }
 };
 
 /**
