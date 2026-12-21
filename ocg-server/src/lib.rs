@@ -46,7 +46,7 @@ use rustls::{
 use tokio::{net::TcpListener, signal};
 use tokio_postgres_rustls::MakeRustlsConnect;
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
-use tracing::{error, info};
+use tracing::{error, info, warn};
 use tracing_subscriber::EnvFilter;
 
 use crate::{
@@ -134,6 +134,22 @@ pub async fn run() -> Result<()> {
     // Load configuration and initialize logging
     let cfg = setup_config()?;
     setup_logging(&cfg.log.format);
+    if cfg.server.disable_referer_checks {
+        warn!(
+            "server.disable_referer_checks is enabled; browser origin and referer validation is disabled"
+        );
+    }
+    if !cfg
+        .server
+        .base_url
+        .get(..8)
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case("https://"))
+    {
+        warn!(
+            base_url = %cfg.server.base_url,
+            "HSTS is disabled because server.base_url does not use HTTPS"
+        );
+    }
 
     // Setup shared worker coordination and core infrastructure
     let background_tasks = BackgroundTasks::new();
