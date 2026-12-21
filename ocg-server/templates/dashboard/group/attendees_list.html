@@ -1082,7 +1082,10 @@
           </div>
           <div class="mb-6">
             <label for="attendee-notification-delivery-mode" class="form-label">Delivery</label>
-            <select id="attendee-notification-delivery-mode" class="input-primary mt-2">
+            <select id="attendee-notification-delivery-mode"
+                    class="input-primary mt-2"
+                    required>
+              <option value="" selected disabled>Choose when to send</option>
               <option value="now">Send now</option>
               <option value="scheduled">Schedule for later</option>
             </select>
