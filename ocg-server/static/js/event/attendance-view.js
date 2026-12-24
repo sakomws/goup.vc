@@ -326,7 +326,7 @@ const getAttendState = (meta) => {
     });
   }
 
-  if (!meta.hasTicketTypes && !meta.isPastEvent) {
+  if (meta.isTicketed && !meta.hasTicketTypes && !meta.isPastEvent) {
     return {
       disabled: true,
       icon: "icon-ticket",
@@ -470,7 +470,7 @@ export const showSignedOutAttendanceState = (container, meta) => {
     return;
   }
 
-  if (!meta.hasTicketTypes && !meta.isPastEvent) {
+  if (meta.isTicketed && !meta.hasTicketTypes && !meta.isPastEvent) {
     renderControl(attendButton, getAttendState(meta));
     return;
   }

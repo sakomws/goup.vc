@@ -28,6 +28,7 @@ const renderAttendanceDom = ({
   attendeeMeetingAccessOpen = "false",
   canceled = "false",
   hasTicketTypes = "true",
+  isTicketed = "false",
   availabilityUrl = "",
   attendeeApprovalRequired = "false",
   includeRegistrationQuestions = false,
@@ -43,6 +44,7 @@ const renderAttendanceDom = ({
       data-waitlist-enabled="${waitlistEnabled}"
       data-canceled="${canceled}"
       data-has-ticket-types="${hasTicketTypes}"
+      data-is-ticketed="${isTicketed}"
       ${availabilityUrl ? `data-availability-url="${availabilityUrl}"` : ""}
       data-registration-window-open="${registrationWindowOpen}"
       ${
@@ -429,6 +431,7 @@ describe("event attendance", () => {
   it("shows registration closed before ticket types are configured", () => {
     const { attendButton, container, signinButton } = renderAttendanceDom({
       hasTicketTypes: "false",
+      isTicketed: "true",
     });
 
     showSignedOutAttendanceState(container, getAttendanceMeta(container));
@@ -439,6 +442,23 @@ describe("event attendance", () => {
     expect(
       attendButton.querySelector("[data-attendance-label]")?.textContent,
     ).to.equal("Registration not open");
+  });
+
+  it("keeps free events open when no ticket types exist", () => {
+    // Free events never carry ticket types, so the ticketing guard must not apply.
+    const { attendButton, container, signinButton } = renderAttendanceDom({
+      hasTicketTypes: "false",
+      isTicketed: "false",
+    });
+
+    showSignedOutAttendanceState(container, getAttendanceMeta(container));
+
+    // Check the visitor is offered sign-in instead of a disabled ticketing notice.
+    expect(signinButton.classList.contains("hidden")).to.equal(false);
+    expect(attendButton.classList.contains("hidden")).to.equal(true);
+    expect(
+      signinButton.querySelector("[data-attendance-label]")?.textContent,
+    ).to.equal("Attend event");
   });
 
   it("keeps no-capacity events behind sign-in when signed out", () => {
