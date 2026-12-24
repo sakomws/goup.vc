@@ -635,7 +635,7 @@ insert into event (
 );
 
 -- Every registration fixture starts with a valid free ticket type. Individual
--- tests can remove it to exercise the pre-ticketing publication state.
+-- tests can remove it to exercise registration on a free event.
 with inserted_ticket_types as (
     insert into event_ticket_type (
         event_ticket_type_id,
@@ -788,18 +788,22 @@ select results_eq(
     'Should clear canceled attendance metadata after the new RSVP'
 );
 
--- Should register a normal attendee when capacity allows
+-- A free event has no ticket types. Registration still succeeds, and the
+-- delete is rolled back so later assertions still see the event tickets.
 select throws_ok(
     format($$
         do $test$
         begin
             delete from event_ticket_type where event_id = %L::uuid;
-            perform attend_event(%L::uuid, %L::uuid, %L::uuid);
+            if attend_event(%L::uuid, %L::uuid, %L::uuid) <> 'attendee' then
+                raise exception 'free event registration did not confirm attendance';
+            end if;
+            raise exception 'rollback free event registration';
         end
         $test$
     $$, :'eventOKID', :'allianceID', :'eventOKID', :'user1ID'),
-    'event registration is not open',
-    'Rejects registration while a published event has no ticket types'
+    'rollback free event registration',
+    'Registers an attendee while a published event has no ticket types'
 );
 
 -- Should register a normal attendee when capacity allows
